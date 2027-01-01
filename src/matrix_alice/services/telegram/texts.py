@@ -152,6 +152,11 @@ TEXTS: dict[str, tuple[str, str]] = {
     "w_voice_on": ("Всегда голосом", "Always voice"),
     "w_plain": ("📄 Без виджетов", "📄 Plain text"),
     "w_plain_on": ("Дальше обычным текстом. Вернуть: настройки.", "Plain text from now. Turn back on in settings."),
+    # Mini App
+    "open_app": ("✨ Открыть приложение", "✨ Open the app"),
+    "open_in_app": ("✨ Открыть в приложении", "✨ Open in the app"),
+    "w_send_failed": ("⚠️ Виджет не отправился, Telegram ответил: {reason}", "⚠️ The widget wasn't sent. Telegram said: {reason}"),
+    "w_off_here": ("Виджеты в этом чате выключены.", "Widgets are off in this chat."),
     "w_widgets_on": ("🪄 Виджеты: включить", "🪄 Widgets: turn on"),
     "w_widgets_off_now": ("Виджеты выключены, показываю текстом. Включить можно в настройках.", "Widgets are off, here it is as text. Turn them on in settings."),
     "w_not_open": ("📄 Не открылось?", "📄 Didn't open?"),

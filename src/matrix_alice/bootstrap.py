@@ -16,6 +16,7 @@ from .core.dialogue.models import IncomingYandexRequest
 from .core.planning import parse_reminder
 from .integrations.http import HttpConnectionPool
 from .integrations.weather.open_meteo import OpenMeteo
+from .services.dialogue.line import Line
 from .integrations.llm import JevClient, OpenCodeClient, OpenCodeGoClient
 from .integrations.storage import (
     AuditStore,
@@ -64,6 +65,7 @@ from .services.maintenance import MaintenanceService
 from .services.memory import MemoryService
 from .services.nodes import NodeService
 from .services.metrics import MetricsService
+from .services.miniapp import MiniApp
 from .services.notifications import NotificationService
 from .services.personal import DigestService, PersonalService, SchedulerService
 from .services.preferences import PreferenceService
@@ -127,6 +129,7 @@ class Application:
     goals: object | None = None
     nodes: object | None = None
     extensions: object | None = None
+    miniapp: MiniApp | None = None
     work_monitor: WorkMonitor | None = None
     scheduler: SchedulerService | None = None
     watchdog: HealthWatchdog | None = None
@@ -323,6 +326,24 @@ class Application:
             setter(bot_commands("ru"), language_code="ru")
         except Exception as exc:
             log("telegram setMyCommands failed", repr(exc))
+        self._sync_app_button(client)
+
+    def _sync_app_button(self, client):
+        """The button beside the message field opens the Mini App for the owner."""
+        setter = getattr(client, "set_chat_menu_button", None)
+        app = self.miniapp
+        if not callable(setter) or app is None:
+            return
+        button = (
+            {"type": "web_app", "text": "Matrix", "web_app": {"url": app.url}}
+            if app.url
+            else {"type": "default"}
+        )
+        for owner in sorted(app.owners()):
+            try:
+                setter(chat_id=int(owner), menu_button=button)
+            except Exception as exc:
+                log("telegram menu button failed", type(exc).__name__, str(exc)[:160])
 
     def stop_background(self):
         self.stop_event.set()
@@ -900,9 +921,13 @@ def build_application(settings: Settings | None = None) -> Application:
         channel=telegram_channel,
     )
     weather = OpenMeteo(http_pool)
+    line = Line(settings, delivery.command)
+    line.available = bool(yandex.available)
+    line.delivery = delivery
     brain, brain_telegram, voice_brain, notify = build_brain(
         settings,
         weather=weather,
+        line=line,
         model_client=hub.role("dialogue"),
         opencode=opencode,
         yandex=yandex,
@@ -920,6 +945,7 @@ def build_application(settings: Settings | None = None) -> Application:
         nodes=nodes_service,
     )
     conversation.voice_brain = voice_brain
+    conversation.line = line
     brain.extra_tools = extensions.tools
     telegram_voice.role_target = hub.endpoint
     if brain.tasks is not None:
@@ -1023,6 +1049,11 @@ def build_application(settings: Settings | None = None) -> Application:
         owner=lambda: owner_user_id(settings),
     )
 
+    miniapp = None
+    if telegram_token:
+        miniapp = MiniApp(telegram_router, settings, telegram_token)
+        telegram_router.miniapp = miniapp
+
     def _on_telegram_message(user_id, text):
         return telegram_on_message(conversation, registry, user_id, text)
 
@@ -1104,6 +1135,7 @@ def build_application(settings: Settings | None = None) -> Application:
         goals=goals_service,
         nodes=nodes_service,
         extensions=extensions,
+        miniapp=miniapp,
     )
 
 

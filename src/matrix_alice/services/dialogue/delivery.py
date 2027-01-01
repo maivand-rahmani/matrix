@@ -6,10 +6,12 @@ import hashlib
 import threading
 import time
 
+from ...core.dialogue.commands import normalize_command
 from ...core.text.processing import shorten_for_voice
 from ...observability import log
 
 # Short poll while the inline webhook may claim the answer (0.2 seconds).
+SENT_KEEP_SEC = 15.0
 INLINE_CLAIM_WAIT_STEPS = 4
 INLINE_CLAIM_WAIT_INTERVAL = 0.05
 
@@ -36,6 +38,8 @@ class DeliveryService:
         ):
             outbox = None
         self.outbox = outbox
+        # Commands sent to the speaker lately, to know them if they come back.
+        self._sent: dict[str, tuple[str, float]] = {}
         self._tts_lock = threading.Lock()
         self._tts_last = {"text": "", "ts": 0.0}
         self._failed: list[tuple[str, str, int]] = []
@@ -138,13 +142,21 @@ class DeliveryService:
             self._tts_last["ts"] = time.time()
         return True
 
-    def command(self, text):
+    def take_sent(self, plain: str) -> str:
+        """The command just sent that reads as ``plain``, forgetting it."""
+        command, at = self._sent.pop(plain, ("", 0.0))
+        return command if time.time() - at < SENT_KEEP_SEC else ""
+
+    def command(self, text, *, note: bool = True):
         """Send a text command to Alice via Yandex Quasar text_action."""
         if not self.yandex.available:
             log("Yandex command skipped: x-token is not configured")
             return False
         try:
             self.yandex.send_command(text)
+            # Our own «скажи …» calls are meant for the skill.
+            if note and not text.lower().startswith("скажи "):
+                self._sent[normalize_command(text)] = (text, time.time())
             log("Yandex command", text[:120])
             return True
         except Exception as exc:

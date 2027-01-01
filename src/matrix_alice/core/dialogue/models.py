@@ -46,3 +46,4 @@ class IncomingYandexRequest:
     app_id: str = ""
     has_screen: bool = False
     on_phone: bool = False
+    new_session: bool = False  # the skill was just opened

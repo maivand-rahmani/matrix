@@ -131,6 +131,12 @@ class Settings:
     progress_poll: int = 15
     dialog_mode_default: bool = True
     answer_command: str = "скажи ии агенту ответ"
+    # The direct line: see services/dialogue/line.py.
+    alice_line: bool = False  # open without saying «прямая линия»
+    line_listen_rounds: int = 3  # times to listen again when nothing is said
+    line_listen_sec: float = 9.0
+    line_wait_rounds: int = 9  # «still working» calls during a long task
+    line_progress_sec: float = 20.0
     # Your skill's spoken name(s), comma separated; see ``answer_command``.
     skill_name: str = ""
     yandex_phrase_limit: int = 100
@@ -201,6 +207,10 @@ class Settings:
     telegram_export_ttl_seconds: int = 3600
     telegram_export_max_messages: int = 5000
     telegram_webapp_url: str = ""
+    # The Mini App's public HTTPS address; empty keeps to chat buttons.
+    telegram_miniapp_url: str = ""
+    # Telegram refuses message widgets from ordinary bots since November 2026.
+    telegram_widgets_enabled: bool = False
     matrix_log_path: str = "/var/log/matrix-alice.log"
     opencode_log_path: str = ""
     caddy_log_path: str = ""
@@ -431,6 +441,11 @@ def load_settings() -> Settings:
         answer_command=os.environ.get("ANSWER_COMMAND", "").strip()
         or _answer_command(os.environ.get("SKILL_NAME", "")),
         skill_name=os.environ.get("SKILL_NAME", "").strip(),
+        alice_line=_env_bool("ALICE_LINE", False),
+        line_listen_rounds=_env_int("LINE_LISTEN_ROUNDS", 3),
+        line_listen_sec=_env_float("LINE_LISTEN_SEC", 9.0),
+        line_wait_rounds=_env_int("LINE_WAIT_ROUNDS", 9),
+        line_progress_sec=_env_float("LINE_PROGRESS_SEC", 20.0),
         yandex_phrase_limit=_env_int("YANDEX_PHRASE_LIMIT", 100),
         storage_path=os.environ.get(
             "MATRIX_DB_PATH", "/root/.cache/matrix-alice/matrix.sqlite3"
@@ -563,6 +578,10 @@ def load_settings() -> Settings:
         telegram_webapp_url=os.environ.get(
             "TELEGRAM_WEBAPP_URL", ""
         ).strip(),
+        telegram_miniapp_url=os.environ.get(
+            "TELEGRAM_MINIAPP_URL", ""
+        ).strip(),
+        telegram_widgets_enabled=_env_bool("TELEGRAM_WIDGETS", False),
         matrix_log_path=os.environ.get(
             "MATRIX_LOG_PATH", "/var/log/matrix-alice.log"
         ).strip(),

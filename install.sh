@@ -134,6 +134,9 @@ create_settings() {
     ask TELEGRAM_OWNER_USER_IDS \
       "Ваш числовой id в Telegram (не знаете: пропустите, бот сам его назовёт)" \
       "Your numeric Telegram id (unknown: skip it, the bot will tell you)"
+    ask TELEGRAM_MINIAPP_URL \
+      "Публичный https-адрес Mini App, например https://ваш-домен/app" \
+      "Public https address of the Mini App, e.g. https://your-domain/app"
   fi
   ask ASSISTANT_NAME "Имя ассистента" "Assistant name" "Матрикс"
   ask USER_TIMEZONE "Часовой пояс" "Time zone" "$(local_timezone)"
@@ -146,7 +149,7 @@ create_settings() {
 
   local key
   for key in OPENCODE_GO_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_OWNER_USER_IDS \
-    ASSISTANT_NAME USER_TIMEZONE OPENCODE_PASSWORD; do
+    TELEGRAM_MINIAPP_URL ASSISTANT_NAME USER_TIMEZONE OPENCODE_PASSWORD; do
     set_env "$key" "${!key:-}"
   done
   # Empty switches OpenCode off.

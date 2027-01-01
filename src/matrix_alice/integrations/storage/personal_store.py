@@ -389,6 +389,19 @@ class PersonalStore:
             )
             return bool(cursor.rowcount)
 
+    def reopen_todo_by_id(self, user_id: str, todo_id) -> bool:
+        try:
+            tid = int(todo_id)
+        except (TypeError, ValueError):
+            return False
+        with self.db.transaction() as conn:
+            cursor = conn.execute(
+                "UPDATE todos SET done = 0, done_at = NULL "
+                "WHERE user_id = ? AND id = ? AND done = 1",
+                (str(user_id), tid),
+            )
+            return bool(cursor.rowcount)
+
     def remove_todo_by_id(self, user_id: str, todo_id) -> bool:
         try:
             tid = int(todo_id)

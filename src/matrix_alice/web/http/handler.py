@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ...core.dialogue.voice_markup import build_tts
 from ...observability import get_trace_id, log, trace_scope
+from ...services.miniapp import service as miniapp
 from ..yandex import CORS, parse_yandex_request, yandex_response_payload
 from . import api
 
@@ -329,10 +330,52 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         with trace_scope():
             self._do_GET()
 
+    def _miniapp(self):
+        app = getattr(self.application, "miniapp", None)
+        return app if app is not None and app.url else None
+
+    def _send(self, status, body: bytes, content_type: str, headers=()):
+        """A Mini App answer: never cached, and no cross-origin headers."""
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in headers:
+            self.send_header(name, value)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _miniapp_call(self, app):
+        """The body holds Telegram's sign-in data, so nothing of it is logged."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= miniapp.MAX_BODY:
+            self.close_connection = True
+            status, payload = 413, {"error": "too_large"}
+        else:
+            status, payload = app.handle(self.rfile.read(length))
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self._send(status, body, "application/json; charset=utf-8")
+
     def _do_GET(self):
         raw = self._body()
         self._log("GET", raw)
         path = urlsplit(self.path).path.rstrip("/")
+        app = self._miniapp()
+        if path == miniapp.PATH and app is not None:
+            self._send(
+                200,
+                app.html,
+                "text/html; charset=utf-8",
+                (("Content-Security-Policy", app.policy),),
+            )
+            return
         if path == "/stats":
             self._stats()
             return
@@ -371,6 +414,10 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path.rstrip("/")
         if path.startswith(api.PREFIXES):
             self._api(path)
+            return
+        app = self._miniapp()
+        if path == miniapp.API_PATH and app is not None:
+            self._miniapp_call(app)
             return
         raw = self._body()
         self._log("POST", raw)

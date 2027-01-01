@@ -16,7 +16,7 @@ matrix-alice = "matrix_alice.cli:main"
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-matrix_alice = ["templates/env.example", "templates/**/*.md", "services/telegram/*.html"]
+matrix_alice = ["templates/env.example", "templates/**/*.md", "services/telegram/*.html", "services/miniapp/static/*"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

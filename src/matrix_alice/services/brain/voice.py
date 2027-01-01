@@ -19,9 +19,10 @@ from ...core.dialogue.voice_markup import (
 from ...core.dialogue.commands import CONTROL_CANCEL, CONTROL_REPEAT, CONTROL_RESET
 from ...core.dialogue.models import SpokenReply
 from ...core.telegram.formatting import has_markdown, markdown_to_plain
-from ...core.text import clean_for_tts, clip_for_dialog
+from ...core.text import chunk_text, clean_for_tts, clip_for_dialog
 from ...core.text.processing import shorten_for_voice
 from ...observability import log
+from ..dialogue.line import PART_CHARS
 from .agent import BrainReply, BrainRequest, STOPPED_REPLY
 from .workspace import VOICE
 
@@ -39,12 +40,23 @@ _CORRECTION_PREFIXES = ("поправка", "уточнение")
 
 
 class VoiceBrain:
-    def __init__(self, brain, delivery, settings, telegram=None, send_markdown=None):
+    def __init__(
+        self, brain, delivery, settings, telegram=None, send_markdown=None, line=None
+    ):
         self.brain = brain
         self.delivery = delivery
         self.settings = settings
         self.telegram = telegram
         self.send_markdown = send_markdown
+        self.line = line
+
+    def _on_line(self, st) -> bool:
+        """An open direct line, on the speaker."""
+        return (
+            self.line is not None
+            and not getattr(st, "on_phone", False)
+            and self.line.is_on(st.user_id)
+        )
 
     @property
     def available(self) -> bool:
@@ -65,6 +77,14 @@ class VoiceBrain:
         if len(text) <= limit and not has_markdown(text):
             return clean_for_tts(punctuate_lines(text))
         plain = clean_for_tts(punctuate_lines(markdown_to_plain(text)))
+        if self._on_line(st):
+            # Nothing is cut short on the line: it is read piece by piece.
+            if self.send_markdown is not None and self.send_markdown(user_id, text):
+                st.last_full_answer = text
+            parts = chunk_text(plain, min(PART_CHARS, limit))
+            if parts:
+                self.line.keep(user_id, parts[1:])
+                return parts[0]
         if self.send_markdown is None or not self.send_markdown(user_id, text):
             return clip_for_dialog(plain, limit)
         st.last_full_answer = text
@@ -149,6 +169,11 @@ class VoiceBrain:
         def say(line: str) -> bool:
             if phone and self.send_markdown(user_id, line):
                 return True
+            if self._on_line(st):
+                # The next call back says it; a phrase pushed at the speaker
+                # could knock it out of the open conversation.
+                st.last_progress = clean_for_tts(markdown_to_plain(line))
+                return True
             return bool(self.delivery.tts(clean_for_tts(markdown_to_plain(line))))
 
         def on_status(line: str) -> None:
@@ -213,5 +238,13 @@ class VoiceBrain:
             st.answer_ready = True
             # A long answer is already there (see spoken_form).
             if st.last_full_answer == full or self.send_markdown(st.user_id, full):
+                return
+        flags = getattr(self.delivery, "_preferences_flags", None)
+        # Quiet hours and «пиши в телеграм» still hold on the line.
+        hushed = any(flags(st.user_id)) if callable(flags) else False
+        if not phone and not hushed and self._on_line(st):
+            st.last_answer = spoken
+            st.answer_ready = True
+            if self.line.ring_now(st.user_id):
                 return
         self.delivery.deliver_answer(st, spoken, threading.Event())

@@ -101,10 +101,12 @@ class OpenMeteo:
             {
                 "latitude": latitude,
                 "longitude": longitude,
-                "current": "temperature_2m,weather_code,is_day",
-                "hourly": "temperature_2m,weather_code",
-                "daily": "temperature_2m_max,temperature_2m_min,weather_code",
-                "forecast_days": 2,
+                "current": "temperature_2m,weather_code,is_day,apparent_temperature,"
+                "relative_humidity_2m,wind_speed_10m",
+                "hourly": "temperature_2m,weather_code,is_day",
+                "daily": "temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset",
+                "wind_speed_unit": "ms",
+                "forecast_days": 7,
                 "timezone": "auto",
             },
         )
@@ -123,6 +125,17 @@ class OpenMeteo:
                 "code": daily["weather_code"][index],
             }
 
+        def rounded(key: str):
+            value = current.get(key)
+            return None if value is None else round(value)
+
+        def clock(key: str) -> str:
+            values = daily.get(key) or [""]
+            return str(values[0] or "")[11:16]
+
+        dates = daily.get("time") or []
+        light = hourly.get("is_day") or []
+
         return {
             "city": name,
             "temp": round(current["temperature_2m"]),
@@ -138,6 +151,25 @@ class OpenMeteo:
             ],
             "today": day(0),
             "tomorrow": day(1),
+            # The rest is for the Mini App, which has room for more.
+            "feels": rounded("apparent_temperature"),
+            "humidity": rounded("relative_humidity_2m"),
+            "wind": rounded("wind_speed_10m"),
+            "sunrise": clock("sunrise"),
+            "sunset": clock("sunset"),
+            "day_hours": [
+                (
+                    str(hourly["time"][i])[11:16],
+                    hourly["weather_code"][i],
+                    round(hourly["temperature_2m"][i]),
+                    not (light[i] if i < len(light) else 1),
+                )
+                for i in range(start, min(start + 24, len(hourly["time"])))
+            ],
+            "days": [
+                {"date": str(dates[i]), **day(i)}
+                for i in range(min(7, len(dates), len(daily["weather_code"])))
+            ],
         }
 
 

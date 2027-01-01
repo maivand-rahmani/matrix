@@ -56,6 +56,7 @@ def build_brain(
     goals=None,
     nodes=None,
     weather=None,
+    line=None,
 ):
     """Return ``(brain, telegram_brain_channel, voice_brain, notify)``."""
     workspace = Workspace(workspace_path(settings))
@@ -138,6 +139,7 @@ def build_brain(
         settings,
         telegram=telegram_channel,
         send_markdown=send_markdown,
+        line=line,
     )
     def owner_chat() -> str:
         """Where the agent writes when nobody asked: the owner's own chat."""
