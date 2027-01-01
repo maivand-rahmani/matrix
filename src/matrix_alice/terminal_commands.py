@@ -7,11 +7,12 @@ import errno
 import http.client
 import json
 import os
+import subprocess
 import sys
 import time
 from collections import deque
 
-from . import update_commands
+from . import installation, update_commands
 from .config import load_settings
 from .integrations.http.terminal import request
 from .services.control.catalog import OPERATIONS, TEXT_COMMANDS
@@ -62,12 +63,16 @@ def register(sub):
 
     screen = sub.add_parser("screen", help="read a Matrix dashboard from the terminal")
     _options(screen)
-    screen.add_argument("name", metavar="SCREEN", choices=SCREENS, help=", ".join(SCREENS))
+    screen.add_argument(
+        "name", nargs="?", default="today", metavar="SCREEN", choices=SCREENS,
+        help=", ".join(SCREENS) + " (default today)",
+    )
     screen.set_defaults(terminal_handler=_screen)
 
     chat = sub.add_parser("chat", help="send a message to the running Matrix agent")
     _options(chat)
-    chat.add_argument("text", nargs="?", help="message text, or - to read from stdin")
+    chat.add_argument("text", nargs="*",
+                      help="your message; none starts a conversation, - reads stdin")
     chat_action = chat.add_mutually_exclusive_group()
     chat_action.add_argument("--cancel", action="store_true", help="cancel the current agent turn")
     chat_action.add_argument("--new", action="store_true", help="start a fresh conversation")
@@ -83,12 +88,15 @@ def register(sub):
 
     logs = sub.add_parser("logs", help="tail local Matrix application logs")
     logs.add_argument("--file", help="override MATRIX_LOG_PATH")
-    logs.add_argument("--lines", type=int, default=40, help="lines to show (default 40)")
-    logs.add_argument("--follow", action="store_true", help="keep printing new lines")
+    logs.add_argument("-n", "--lines", type=int, default=40, help="lines to show (default 40)")
+    logs.add_argument("-f", "--follow", action="store_true", help="keep printing new lines")
     logs.set_defaults(terminal_handler=_logs)
 
     runtime = sub.add_parser("runtime", help="start, inspect, or stop the local server")
-    actions = runtime.add_subparsers(dest="runtime_action", required=True, metavar="<action>")
+    _options(runtime)
+    runtime.set_defaults(terminal_handler=_runtime_call)
+    actions = runtime.add_subparsers(dest="runtime_action", metavar="<action>")
+    runtime.set_defaults(runtime_action="status")
     start = actions.add_parser("start", help="run the server in the foreground")
     start.add_argument("--port", type=int, help="override the server's PORT")
     start.add_argument("--host", help="override the bind address")
@@ -96,7 +104,7 @@ def register(sub):
     start.set_defaults(terminal_handler=_start)
     for action in ("status", "stop"):
         command = actions.add_parser(action, help=f"{action} the running server")
-        _options(command)
+        _options(command, inherited=True)
         command.set_defaults(terminal_handler=_runtime_call)
 
 
@@ -134,12 +142,39 @@ def _screen(args):
 
 def _chat(args):
     if args.cancel or args.new:
-        if args.text is not None:
+        if args.text:
             raise ValueError("use message text, --cancel, or --new")
         return _call(args, "chat.cancel" if args.cancel else "chat.new", {})
-    if args.text is None:
-        raise ValueError("enter a message, - for stdin, --cancel, or --new")
-    return _call(args, "chat", {"text": sys.stdin.read() if args.text == "-" else args.text})
+    text = " ".join(args.text)
+    if not text and sys.stdin.isatty() and not args.json:
+        return _conversation(args)
+    if text in ("", "-"):
+        text = sys.stdin.read().strip()
+    if not text:
+        raise ValueError("enter a message, for example: chat what is on today")
+    return _call(args, "chat", {"text": text})
+
+
+def _conversation(args) -> int:
+    """Message after message until an empty Ctrl-D or `exit`."""
+    print("Talk to Matrix. /new starts over; exit or Ctrl-D leaves.", file=sys.stderr)
+    style = Style()
+    while True:
+        try:
+            text = input(style.bold("you ") + style.dim("> ")).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return 0
+        if text in ("exit", "quit", "/exit"):
+            return 0
+        if not text:
+            continue
+        if text == "/new":
+            status = _call(args, "chat.new", {})
+        else:
+            status = _call(args, "chat", {"text": text})
+        if status:
+            return status
 
 
 def _publish(args):
@@ -194,6 +229,16 @@ def _logs(args):
     if args.lines < 0:
         raise ValueError("--lines must be zero or more")
     path = args.file or load_settings().matrix_log_path
+    if not args.file and not os.path.isfile(path):
+        # Docker and systemd keep the log themselves.
+        command = installation.log_command(args.lines, args.follow)
+        if command:
+            return subprocess.run(command, check=False).returncode
+    if not os.path.exists(path):
+        raise ValueError(
+            f"there is no log file at {path}; a server started by hand logs to its own "
+            "terminal, or pass --file"
+        )
     try:
         with open(path, encoding="utf-8", errors="replace") as stream:
             for line in deque(stream, maxlen=args.lines):
@@ -211,7 +256,15 @@ def _logs(args):
 
 
 def _missing_token(prog: str) -> str:
-    return f"set the same value as the server, or pass: {prog} --env-file .env ..."
+    if installation.SYSTEM_ENV.exists() and not os.access(installation.SYSTEM_ENV, os.R_OK):
+        return f"the settings in {installation.SYSTEM_ENV} need root: run it with sudo"
+    found = installation.env_file()
+    if found:
+        return f"add it to {found}: {prog} config set MATRIX_CLI_TOKEN"
+    return (
+        f"no Matrix settings found here; pass --env-file PATH, "
+        f"or on a second computer: {prog} node main USER@HOST"
+    )
 
 
 def _call(args, verb, payload):
@@ -225,7 +278,7 @@ def _call(args, verb, payload):
         status, result = request(port, token, verb, payload)
     except (OSError, http.client.HTTPException):
         status, result = 503, {"error": "could not reach the local Matrix server"}
-        hint = f"is it running? {prog} runtime start, or pass --port"
+        hint = f"is it running? {installation.start_hint(prog)}, or pass --port"
     else:
         hint = ""
         if status == 401:

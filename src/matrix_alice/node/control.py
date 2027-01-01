@@ -17,6 +17,29 @@ def validate_destination(destination: str) -> str:
     return destination
 
 
+def run_script(destination: str, script: str, arguments: list[str], env: dict) -> int:
+    """Run a shell script on the main server, with a terminal for sudo when there is one."""
+    destination = validate_destination(destination)
+    command = shlex.join(
+        ["env", *(f"{key}={value}" for key, value in env.items()),
+         "bash", "-c", script, "matrix-update", *arguments]
+    )
+    use_tty = sys.stdin.isatty() and sys.stdout.isatty() and env.get("MATRIX_JSON") != "1"
+    try:
+        result = subprocess.run(
+            ["ssh", "-t" if use_tty else "-T", "--", destination, command], check=False,
+        )
+    except FileNotFoundError:
+        print("error: install an SSH client to reach the main Matrix", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    if result.returncode == 255:
+        print(f"error: could not reach {destination} over SSH\n  try: ssh {destination}",
+              file=sys.stderr)
+    return result.returncode
+
+
 def forward(destination: str, argv: list[str], *, tty: bool = False) -> int:
     destination = validate_destination(destination)
     arguments = shlex.join(argv)
@@ -31,6 +54,12 @@ def forward(destination: str, argv: list[str], *, tty: bool = False) -> int:
         result = subprocess.run(
             ["ssh", "-t" if use_tty else "-T", "--", destination, command], check=False,
         )
+        if result.returncode == 255:
+            print(f"error: could not reach {destination} over SSH\n  try: ssh {destination}",
+                  file=sys.stderr)
+        elif result.returncode == 127:
+            print(f"error: there is no `matrix` command on {destination}\n"
+                  "  try: matrix update main", file=sys.stderr)
         return result.returncode
     except FileNotFoundError:
         print("error: install an SSH client to run commands on the main Matrix", file=sys.stderr)

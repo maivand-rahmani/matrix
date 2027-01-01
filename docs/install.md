@@ -47,8 +47,9 @@ cd matrix
 ## Обновить и остановить
 
 ```bash
-matrix update            # проверить обновления
-matrix update --apply    # взять новый код и перезапустить
+matrix update            # обновить этот компьютер и перезапустить
+matrix update main       # обновить основной сервер (с узла — по SSH)
+matrix update --check    # только проверить, есть ли обновления
 ./install.sh uninstall   # остановить; настройки и данные останутся
 docker compose logs -f   # логи
 ```

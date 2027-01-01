@@ -12,7 +12,39 @@ matrix runtime status --json
 matrix node --help
 ```
 
-For an existing Docker checkout, run `./install.sh --cli` to install the launcher without restarting the server. Run `./install.sh` if the server still needs a CLI token. The launcher connects to the existing Compose service from any directory. Use `matrix update` to check the checkout and `matrix update --apply` to update and rebuild it.
+For an existing Docker checkout, run `./install.sh --cli` to install the launcher without restarting the server. Run `./install.sh` if the server still needs a CLI token. The launcher connects to the existing Compose service from any directory.
+
+## Everyday commands
+
+```text
+matrix tasks                        # the list
+matrix task add Buy milk            # no quotes or field names needed
+matrix task done 3
+matrix note add Wifi is on the fridge
+matrix remind завтра в 9 позвонить
+matrix today                        # also: plan, weather, calendar
+matrix chat                         # a conversation; or: matrix chat what is on today
+matrix start                        # run the server; matrix stop stops it
+matrix update                       # this computer
+matrix update main                  # the main server
+```
+
+A command given without an action shows something useful: `matrix node` and `matrix runtime` show the status, `matrix screen` shows today, `matrix config` lists the setting names, `matrix yandex` lists the speakers. `task`, `note`, `reminder`, `calendar`, `weather`, `speaker`, `watch`, `job`, `notify` and `settings` are short for `control FAMILY`. `matrix help COMMAND` is the same as `matrix COMMAND --help`, and `--local` and `--env-file` may go anywhere on the line.
+
+## Update
+
+`matrix update` needs no arguments. It finds the folder Matrix runs from, gets the new code and restarts what runs it:
+
+| This computer | What `update` does |
+| --- | --- |
+| Node or source checkout | Fast-forwards the checkout and restarts the background node that uses it. |
+| Docker checkout (`./install.sh`) | Pulls and rebuilds the container. |
+| Server in `/srv/services/matrix-alice` or `/opt/matrix-alice` | Downloads `main`, tests it, deploys it with the repository's deploy script and restores the previous version if that fails. |
+| pip or pipx | Installs the latest `main` into the same Python. |
+
+`matrix update main` (or `remote`) does the same on the main server. From a node it connects over the SSH destination set with `node main`, asking for it once if it is missing, and sends its own update script, so a server with older code can be updated too. A server that is not a Git checkout needs root or `sudo`.
+
+`matrix update --check` and `matrix update main --check` only report. Add `--json` for scripts. `--force` redeploys when nothing changed, and `--skip-tests` skips the tests before a copied deployment. If the server keeps Matrix somewhere unusual, set `MATRIX_DIR` to that folder.
 
 ## Run only a node
 
@@ -37,6 +69,7 @@ If you have owner SSH access to the primary machine, tell the node which SSH acc
 
 ```bash
 matrix node main owner@matrix-main
+matrix update main
 matrix status
 matrix screen today --json
 matrix node list --json
@@ -44,7 +77,7 @@ matrix node list --json
 
 To offer the SSH destination during guided setup, create the invitation with `matrix node pair --invite URL --ssh owner@matrix-main`. The wizard asks before saving it. The unattended installer also accepts `--main-ssh owner@matrix-main`. Use a host or alias from your SSH configuration. The main machine needs a working `matrix` command for that account. For a native main server, pass its environment file as needed, for example `matrix --env-file /path/on/main/.env runtime status`.
 
-The pairing code registers a worker. SSH authorizes operator commands separately. Worker lifecycle commands such as `node run`, `node status`, and `node allow` work on the local device. Other commands run on the main machine once SSH is configured. Use `matrix --local COMMAND` when you specifically want to run a command on this device.
+The pairing code registers a worker. SSH authorizes operator commands separately. Worker lifecycle commands such as `node run`, `node status`, and `node allow` work on the local device, as do `update`, `init`, `serve` and `runtime start`. Other commands run on the main machine once SSH is configured; on a terminal, Matrix asks for the destination the first time. Use `matrix --local COMMAND` when you specifically want to run a command on this device.
 
 ## Native setup on Linux, macOS, and Windows
 
@@ -74,7 +107,7 @@ matrix --env-file ./local-matrix/.env chat "What do I have planned today?"
 matrix --env-file ./local-matrix/.env runtime stop
 ```
 
-The live commands connect directly to `127.0.0.1` on the server port. Use `--port` when needed. For an existing installation, configure a dedicated `MATRIX_CLI_TOKEN` on both sides. This is separate from the event and extension API token. When the application is running in Docker, run the live CLI inside the application container, for example `docker compose exec app python -m matrix_alice runtime status --port 8080`. Use the deployment supervisor to manage a supervised process.
+From a checkout, or on a server with a readable `/etc/matrix-alice.env`, commands read those settings by themselves, so `--env-file` is only needed for other folders such as the one above. The live commands connect directly to `127.0.0.1` on the server port. Use `--port` when needed. For an existing installation, configure a dedicated `MATRIX_CLI_TOKEN` on both sides. This is separate from the event and extension API token. When the application is running in Docker, run the live CLI inside the application container, for example `docker compose exec app python -m matrix_alice runtime status --port 8080`. Use the deployment supervisor to manage a supervised process.
 
 ## Commands by workflow
 
@@ -93,7 +126,7 @@ The live commands connect directly to `127.0.0.1` on the server port. Use `--por
 | Watch, weather, and connected speaker | `control watch/weather/speaker`, `screen weather`, `login`, `yandex` |
 | Telegram profile linking | `control profile link/unlink` for a configured Telegram owner. Telegram is needed to redeem a Telegram link. |
 | Text workflows and exports | `command` reuses the existing jobs, sessions, search, notes, templates, digest, audit, and export commands. Redirect an export to a file with `matrix command export notes json > notes.json`. |
-| Updates | `update` checks the current checkout against its upstream. `update --apply` fast-forwards a clean checkout. `update --pip` checks GitHub main and `update --pip --apply` installs the reported revision into the current Python environment. |
+| Updates | `update` updates this computer and `update main` the main server; `--check` only reports. `--repo FOLDER` and `--pip` choose what to update on this computer. See [Update](#update). |
 
 Use `matrix control --help` and `matrix control FAMILY --help` to browse the operation catalog. Pass string arguments as `KEY=VALUE` and structured arguments as `--input-json OBJECT`. Use `--input-json -` to pass an object on stdin. Live commands support JSON output and return a nonzero exit code when an operation is refused.
 
@@ -109,7 +142,7 @@ matrix --env-file ./local-matrix/.env control run prepare --input-json -
 
 Preparing a job returns a preview. Review it and pass its token to `control run confirm token=TOKEN`. Inspect the resulting job with `control run get id=ID`. Nodes retain their existing pairing, approval, and local permission checks.
 
-For file-based logs, use `runtime start --log-file PATH` and `logs --file PATH --follow`. Service and container logs remain with the supervisor. After an update, restart a native foreground service with `runtime stop` followed by `runtime start`. For a managed installation, use its existing restart or rebuild procedure.
+`matrix logs` (`-f` to follow, `-n 100` for more lines) reads the log file, and where there is none it asks Docker or systemd. To log to a file, use `runtime start --log-file PATH` and `logs --file PATH -f`. After an update, restart a native foreground service with `runtime stop` followed by `runtime start`. For a managed installation, use its existing restart or rebuild procedure.
 
 The terminal shares application operations with the Mini App. Telegram and Yandex sign-in, provider credentials, external task execution, and outbound delivery still depend on their respective integrations.
 
@@ -117,7 +150,7 @@ The terminal shares application operations with the Mini App. Telegram and Yande
 
 - `matrix --help` lists the commands grouped by purpose. `matrix <command> --help` shows one of them, including the management commands (`matrix goals --help`).
 - `matrix control FAMILY ACTION --help` names the `KEY=VALUE` fields an action takes.
-- A mistyped command gets a "did you mean" suggestion. Errors print `error:` and, where there is a next step, `try:`. Both go to stderr.
+- A mistyped command gets a "did you mean" suggestion. Errors print `error:` and, where there is a next step, `try:`. Both go to stderr. An unexpected failure is one line too; set `MATRIX_DEBUG=1` to see the traceback.
 - Answers are readable text. Scripts and agents should pass `--json` where a command has it, because the readable layout can change.
 - Colour is used only on a terminal. Piped output has none, and `NO_COLOR` turns it off.
 - Bare `matrix` shows the help on a terminal and still starts the server when stdin or stdout is not one. Use `matrix serve` in services and scripts.

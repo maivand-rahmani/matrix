@@ -166,6 +166,14 @@ def login(out_path, qr_path, no_open=False):
         os.chmod(out, 0o600)
         print(f"SUCCESS account={display_login} saved={out}")
         return 0
+    except requests.exceptions.ConnectionError:
+        print("error: could not reach passport.yandex.ru\n"
+              "  try: check this computer's network, then run login again", file=sys.stderr)
+        return 1
+    except requests.exceptions.Timeout:
+        print("error: passport.yandex.ru did not answer in time\n"
+              "  try: run login again", file=sys.stderr)
+        return 1
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

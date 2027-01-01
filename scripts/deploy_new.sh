@@ -143,6 +143,8 @@ COPYFILE_DISABLE=1 tar --no-xattrs -C "$STAGE" -cf - . \
 remote bash -s -- "$REMOTE_ROOT" <<'REMOTE_FIXUP'
 set -euo pipefail
 root="$1"
+# New code is here, so `matrix update` must not trust the old commit stamp.
+rm -f "$root/.matrix-commit"
 find "$root/src" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
 find "$root" -maxdepth 2 -name '._*' -delete 2>/dev/null || true
 # tar restores the staging dir mode; restore the service directory mode.

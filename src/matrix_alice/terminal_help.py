@@ -26,7 +26,7 @@ EXAMPLES = (
     ("matrix doctor", "check the setup"),
     ("matrix screen today", "what is on today"),
     ('matrix chat "what is on my calendar?"', "talk to the assistant"),
-    ('matrix control task add text="Buy milk"', "one exact action"),
+    ("matrix task add Buy milk", "add a task"),
     ('matrix goals add "Learn Spanish | 30 min a day"', "a long goal"),
 )
 
@@ -260,6 +260,11 @@ class RootParser(Parser):
         for title, names in shown:
             if names:
                 lines += ["", style.heading(title), *(next(table) for _ in names)]
+        from .shortcuts import EXAMPLES as short_forms
+
+        lines += ["", style.heading("Short forms"), *(
+            "  " + "   ".join(f"{self.prog} {form}" for form in row) for row in short_forms
+        )]
         lines += ["", style.heading("Options"), *style.table(OPTIONS)]
         examples = [
             (command.replace("matrix", self.prog, 1), (note, "dim"))
