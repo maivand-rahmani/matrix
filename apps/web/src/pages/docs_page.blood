@@ -1,0 +1,42 @@
+/// Documentation: every command, searchable.
+namespace pages.docs_page
+
+@derive(Copy)
+struct Docs {}
+
+impl shared.lib.page.Page for Docs {
+    fn meta(_page: Self) -> shared.config.PageMeta {
+        shared.config.PageMeta {
+            route: "/docs/"
+            title: "Matrix commands — searchable documentation"
+            description: "Every Matrix command with a plain explanation: terminal and Telegram. Type a word to find the one you need."
+        }
+    }
+    fn render(_page: Self, ctx: shared.config.PageContext, mut v: web.View<()>) {
+        v.div(class: "page-shell") { v =>
+            widgets.site_header.render("docs", false, mut v)
+            v.main(class: "site-main", id: "main") { v =>
+                widgets.page_masthead.render(
+                    widgets.page_masthead.Masthead {
+                        word: shared.art.door_word("DOCS", ["D", "O", "C", "S"], 1u64, .Key, []),
+                        story: "The house rules.",
+                        title: "Find any command in a second.",
+                        lead: "Type what you want to do. Lines starting with / go to the Telegram bot; the rest go to a terminal.",
+                        meta: "",
+                    },
+                    mut v,
+                )
+                v.div(class: "wrap docs-wrap") { v =>
+                    v.mount(
+                        features.command_search.app(),
+                        class: "docs-mount",
+                        src: ctx.wasm_url,
+                        build_id: "1",
+                        boot: .Eager,
+                    )
+                }
+            }
+            widgets.site_footer.render(mut v)
+        }
+    }
+}

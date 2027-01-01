@@ -18,11 +18,10 @@ impl shared.lib.page.Page for Install {
             v.main(class: "site-main", id: "main") { v =>
                 widgets.page_masthead.render(
                     widgets.page_masthead.Masthead {
-                        index: "03",
-                        kicker: "INSTALLATION / ALL THINGS SETUP",
-                        title: "Bring your own",
-                        accent: "agent to life.",
-                        lead: "Everything needed to go from a fresh Linux server to a living agent — the one-paste installer, the manual path, an AI-agent prompt, second computers, every optional wire and an honest FAQ.",
+                        word: shared.art.door_word("INSTALL", ["I", "N", "S", "T", "A", "L", "L"], 4u64, .Invited, []),
+                        story: "Invite it in.",
+                        title: "Install it on your own server.",
+                        lead: "One command on a Linux server with Docker. The installer asks for a model key; Telegram and Alice are optional.",
                         meta: "Linux + Docker + git · one model key · Telegram and Alice optional · nodes need only Python 3.10+",
                     },
                     mut v,

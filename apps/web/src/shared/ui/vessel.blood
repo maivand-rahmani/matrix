@@ -1,0 +1,22 @@
+/// Vessels: words and numbers set in solid blood. They carry no picture: the
+/// only figure on a page is the door in its masthead.
+namespace shared.ui.vessel
+
+/// `natural` is the advance width of `text` in Bodoni Moda 900 at 300px, so the
+/// letters are pinned to the viewBox without being visibly stretched.
+pub struct Word {
+    pub id: str
+    pub text: str
+    pub natural: u64
+    pub modifier: str
+}
+
+pub fn render(w: Word, mut v: web.View<()>) {
+    let width = w.natural + 24u64
+    let cls = if w.modifier.is_empty() { "vw" } else { "vw ${w.modifier}" }
+    let s = ""
+    s.push("<svg class=\"${cls}\" viewBox=\"0 0 ${width} 270\" role=\"img\" aria-label=\"${w.text}\" focusable=\"false\">")
+    s.push("<defs><linearGradient id=\"vw-${w.id}\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#a02a3b\"/><stop offset=\"1\" stop-color=\"#5b101f\"/></linearGradient></defs>")
+    s.push("<text x=\"12\" y=\"245\" textLength=\"${w.natural}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"url(#vw-${w.id})\">${w.text}</text></svg>")
+    v.html(web.Html.trusted(s))
+}

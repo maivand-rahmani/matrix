@@ -23,12 +23,12 @@ pub fn render(mut v: web.View<()>) {
             }
             v.div(class: "timeline__foot") { v =>
                 v.p { v =>
-                    v.text("Dates and version labels come from the repository's git history; older milestones without a version bump use their commit hash. The current product version is 0.2.1. Phases 1–9 passed automated tests and staged restart scenarios with a stub model; live provider, Telegram, MCP and two-machine checks were still pending at this snapshot. The ")
-                    v.link("/features/#edges", class: "inline-link") { v => v.text("edges list") }
+                    v.text("Dates and versions come from the git history. Checks against live providers, Telegram, MCP and two real machines are not all done; the ")
+                    v.link("/features/#edges", class: "inline-link") { v => v.text("limits list") }
                     v.text(" keeps that visible.")
                 }
                 v.div(class: "timeline__foot-links") { v =>
-                    shared.ui.kit.arrow_link("/features/", "See the full capability anatomy", mut v)
+                    shared.ui.kit.arrow_link("/features/", "See every feature", mut v)
                     shared.ui.kit.arrow_link("/install/", "Install Matrix", mut v)
                 }
             }

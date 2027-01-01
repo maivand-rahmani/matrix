@@ -1,0 +1,47 @@
+/// A word in monumental blood letters with the door standing in one of them.
+namespace shared.art
+
+/// Space between letters, in letter units.
+priv const GAP: u64 = 36u64
+
+priv fn drip(mut s: str, x: u64, variant: str) {
+    s.push("<g transform=\"translate(${x} 1096) scale(4.6)\"><g class=\"drip drip--${variant}\">")
+    s.push("<path class=\"drip__neck\" d=\"M-11 -2C-4 4 -3 16 -3 32H3C3 16 4 4 11 -2Z\" fill=\"url(#d-drop)\"/>")
+    s.push("<g class=\"drip__bead\"><circle r=\"9\" fill=\"url(#d-drop)\"/><circle cx=\"-3\" cy=\"-3\" r=\"2\" fill=\"#ffd9d6\" fill-opacity=\".85\"/></g>")
+    s.push("</g></g>")
+}
+
+/// `letters[at]` holds the door. `drops` are x positions that bleed.
+pub fn door_word(label: str, letters: [str], at: u64, state: Door, drops: [u64]) -> str {
+    let total = 0u64
+    for i in 0..letters.len() {
+        total += glyph(letters[i]).width + GAP
+    }
+    let s = ""
+    s.push("<svg class=\"doorword\" viewBox=\"0 0 ${total - GAP + 8u64} 1112\" role=\"img\" aria-label=\"${label}\" focusable=\"false\"><defs>")
+    s.push("<linearGradient id=\"d-face\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#85202f\"/><stop offset=\"1\" stop-color=\"#540d20\"/></linearGradient>")
+    s.push("<radialGradient id=\"d-drop\" cx=\".35\" cy=\".3\" r=\".8\"><stop offset=\"0\" stop-color=\"#e4707e\"/><stop offset=\".45\" stop-color=\"#8f2333\"/><stop offset=\"1\" stop-color=\"#4a0a18\"/></radialGradient>")
+    door_defs(mut s)
+    s.push("<clipPath id=\"d-clip\"><path d=\"${glyph(letters[at]).d}\" clip-rule=\"evenodd\"/></clipPath></defs>")
+    let x = 0u64
+    for i in 0..letters.len() {
+        let l = glyph(letters[i])
+        s.push("<g transform=\"translate(${x} 0)\">")
+        // a thin lit lip below and to the right gives the letter its depth
+        s.push("<path class=\"doorword__lip\" transform=\"translate(8 10)\" d=\"${l.d}\" fill-rule=\"evenodd\"/>")
+        s.push("<path d=\"${l.d}\" fill=\"url(#d-face)\" fill-rule=\"evenodd\"/>")
+        if i == at {
+            s.push("<g clip-path=\"url(#d-clip)\">")
+            draw_door(mut s, l.width / 2u64, state)
+            s.push("</g>")
+        }
+        s.push("</g>")
+        x += l.width + GAP
+    }
+    let variants: [str; 5] = ["a", "b", "c", "d", "e"]
+    for i in 0..drops.len() {
+        drip(mut s, drops[i], variants[i % 5u64])
+    }
+    s.push("</svg>")
+    s
+}

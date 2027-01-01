@@ -1,21 +1,7 @@
-/* widget: release timeline — planned card, rule, shipped list on blood rail */
-
-.timeline-band { padding-top: clamp(28px, 3.6vw, 50px) }
-.timeline__intro { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-bottom: 18px }
-.timeline__intro-label { display: inline-flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .16em; line-height: 1.5; text-transform: uppercase; color: var(--red-text) }
-.timeline__intro-label::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--accent-hot); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-hot) 22%, transparent) }
-.timeline__intro-note { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--muted) }
-.timeline__rule { display: flex; align-items: center; gap: 16px; margin: clamp(38px, 4.4vw, 58px) 0 clamp(20px, 2.6vw, 30px) }
-.timeline__rule::after { content: ""; flex: 1 1 auto; height: 1px; background: linear-gradient(90deg, var(--line-strong), transparent) }
-.timeline__rule-line { display: inline-flex; align-items: center; gap: 10px; flex: none; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .16em; line-height: 1.5; text-transform: uppercase; white-space: nowrap; color: var(--muted) }
-.timeline__rule-line::before { content: ""; width: 7px; height: 7px; flex: none; background: var(--accent-hot); transform: rotate(45deg) }
-.timeline__list { --rail-gap: clamp(20px, 3vw, 40px); position: relative; display: grid; gap: clamp(18px, 2.4vw, 28px); padding-left: var(--rail-gap) }
-.timeline__list::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--accent-hot) 0%, var(--accent) 28%, var(--accent-deep) 86%, transparent 100%) }
-.timeline__list .release::before { content: ""; position: absolute; left: calc(-1 * var(--rail-gap) + 1px); top: 32px; z-index: 1; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-hot); box-shadow: 0 0 0 4px var(--bg), 0 0 12px rgb(224 49 74 / .55) }
-.timeline__foot { display: grid; gap: 16px; margin-top: clamp(36px, 4.4vw, 58px); padding-top: 24px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.62; color: var(--muted) }
-.timeline__foot p { margin: 0; max-width: 78ch }
-.timeline__foot-links { display: flex; flex-wrap: wrap; gap: 8px 26px }
-@media (max-width: 720px) {
-.timeline__list { --rail-gap: 22px }
-.timeline__list .release::before { top: 20px }
-}
+/* widget: release timeline */
+.timeline-band { padding-top: 80px }
+.timeline__intro, .timeline__rule { padding: 14px 0; font: 500 11px var(--mono); letter-spacing: .16em; color: var(--muted) }
+.timeline__intro-note { margin-top: 6px; font: 400 15px var(--sans); letter-spacing: 0 }
+.timeline__rule { margin-top: 30px }
+.timeline__foot { padding-top: 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px }
+.timeline__foot-links { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 20px }

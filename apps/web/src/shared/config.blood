@@ -8,8 +8,8 @@ pub const REPO_URL: str = "https://github.com/maivand-rahmani/matrix"
 pub const DOCS_URL: str = "https://github.com/maivand-rahmani/matrix/blob/main/docs"
 pub const BLOOD_URL: str = "https://github.com/anomalyco/blood"
 pub const BLOOD_VERSION: str = "0.0.30"
-pub const MATRIX_VERSION: str = "0.2.1"
-pub const SITE_VERSION: str = "0.2.1"
+pub const MATRIX_VERSION: str = "0.2.4"
+pub const SITE_VERSION: str = "0.2.4"
 
 /// Everything a page needs that the app layer wires in.
 @derive(Eq, Show)

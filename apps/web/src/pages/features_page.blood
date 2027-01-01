@@ -8,24 +8,21 @@ impl shared.lib.page.Page for Features {
     fn meta(_page: Self) -> shared.config.PageMeta {
         shared.config.PageMeta {
             route: "/features/"
-            title: "Anatomy — every Matrix capability, labelled honestly"
+            title: "Features — what Matrix can and cannot do"
             description: "The complete Matrix 0.2.1 capability inventory: 14 groups and 126 entries, from channels and autonomy to what deliberately is not in the box."
         }
     }
     fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
-        let groups = entities.feature.group_count()
-        let entries = entities.feature.item_count()
         v.div(class: "page-shell") { v =>
             widgets.site_header.render("features", false, mut v)
             v.main(class: "site-main", id: "main") { v =>
                 widgets.page_masthead.render(
                     widgets.page_masthead.Masthead {
-                        index: "01",
-                        kicker: "ANATOMY / EVERYTHING WE HAVE",
-                        title: "Every capability,",
-                        accent: "on the record.",
-                        lead: "A complete inventory of Matrix 0.2.1: what works in the box, what needs your keys, and what is deliberately absent or still ahead. Read the labels — they are the point.",
-                        meta: "${shared.ui.kit.pad2(groups)} groups · ${entries} entries · 6 honest states · source: docs at 27d1c54",
+                        word: shared.art.door_word("FEATURES", ["F", "E", "A", "T", "U", "R", "E", "S"], 2u64, .Candle, []),
+                        story: "While you sleep, it works.",
+                        title: "What it can do, and what it cannot yet.",
+                        lead: "Open a group to see each capability and its real state.",
+                        meta: "${entities.feature.group_count()} groups · checked against the repository docs",
                     },
                     mut v,
                 )

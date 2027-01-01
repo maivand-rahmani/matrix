@@ -1,12 +1,26 @@
-/// Public home hero hook: mounts the live hero island (SSR HTML + WebGL2 field).
+/// Home hero: what Matrix is, in one screen.
 namespace widgets.hero
 
-pub fn render(wasm_url: str, mut v: web.View<()>) {
-    v.mount(
-        widgets.hero.island.app(),
-        class: "hero-mount",
-        src: wasm_url,
-        build_id: "1",
-        boot: .Eager,
-    )
+pub fn render(mut v: web.View<()>) {
+    v.section(class: "hero wrap") { v =>
+        v.p(class: "eyebrow") { v => v.text("Open source · self-hosted") }
+        v.div(class: "hero__word", decorative: true) { v =>
+            let drops: [u64; 5] = [150u64, 1190u64, 2530u64, 3190u64, 5360u64]
+            let word = shared.art.door_word("MATRIX", ["M", "A", "T", "R", "I", "X"], 1u64, .Peek, drops)
+            v.html(web.Html.trusted(word))
+        }
+        v.p(class: "story") { v => v.text("Something is at your door.") }
+        v.h1(class: "hero__title") { v =>
+            v.text("Your own AI agent, ")
+            v.em { v => v.text("on your own server.") }
+        }
+        v.p(class: "hero__lead") { v =>
+            v.text("Write to it in Telegram or talk to it through Yandex Alice. It remembers, reminds, reads your mail and calendar, does real work on your server, and asks before anything risky.")
+        }
+        v.div(class: "actions") { v =>
+            shared.ui.kit.primary_link("/install/", "Install Matrix", mut v)
+            shared.ui.kit.ghost_link("/features/", "Everything it does", mut v)
+        }
+        v.p(class: "hero__need") { v => v.text("You need a Linux server with Docker and one model key.") }
+    }
 }

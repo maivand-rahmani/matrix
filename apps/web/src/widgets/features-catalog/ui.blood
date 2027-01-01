@@ -7,34 +7,18 @@ pub fn render(mut v: web.View<()>) {
     v.section(class: "band catalog-band") { v =>
         v.div(class: "wrap") { v =>
             v.div(class: "catalog__mast") { v =>
-                v.div(class: "catalog__legend-wrap") { v =>
-                    v.p(class: "catalog__label") { v => v.text("READ THE LABELS") }
-                    v.p(class: "catalog__blurb") { v =>
-                        v.text("Every entry below is labelled. READY and OPTIONAL work today; ABSENT and NEAR FUTURE are written down so nothing is oversold. One entry can appear in the list of ")
-                        shared.ui.kit.inline_code("${total} entries", mut v)
-                        v.text(" because honesty is part of the feature.")
+                v.p(class: "lead") { v =>
+                    v.text("Every entry is labelled. READY and OPTIONAL work today; ABSENT and NEAR FUTURE are written down so nothing is oversold, all ${total} of them.")
+                }
+                entities.feature.render_legend(mut v)
+                v.nav(class: "toc", label: "Capability groups") { v =>
+                    for i in 0..groups.len() {
+                        let g = groups[i]
+                        v.link("#${g.id}", class: "toc__link") { v => v.text(g.title) }
                     }
-                    entities.feature.render_legend(mut v)
                 }
             }
             v.div(class: "catalog") { v =>
-                v.aside(class: "catalog__rail") { v =>
-                    v.p(class: "catalog__rail-label") { v => v.text("CONTENTS / ${shared.ui.kit.pad2(groups.len())} GROUPS") }
-                    v.nav(class: "toc", label: "Capability groups") { v =>
-                        for i in 0..groups.len() {
-                            let g = groups[i]
-                            v.link("#${g.id}", class: "toc__link") { v =>
-                                v.span(class: "toc__idx") { v => v.text(g.index) }
-                                v.span(class: "toc__title") { v => v.text(g.title) }
-                                v.span(class: "toc__count") { v => v.text(shared.ui.kit.pad2(g.items.len())) }
-                            }
-                        }
-                    }
-                    v.div(class: "catalog__rail-foot") { v =>
-                        v.p { v => v.text("Source: repository docs at commit 27d1c54, 2027-01-01.") }
-                        v.link(shared.config.REPO_URL) { v => v.text("Browse the code ↗") }
-                    }
-                }
                 v.div(class: "catalog__main") { v =>
                     for gi in 0..groups.len() {
                         let g = groups[gi]
@@ -46,25 +30,24 @@ pub fn render(mut v: web.View<()>) {
                         }
                         v.el("section", class: "group") { v =>
                             v.attr("id", g.id)
-                            v.header(class: "group__head") { v =>
-                                v.span(class: "group__index") { v => v.text(g.index) }
-                                v.div(class: "group__intro") { v =>
-                                    v.p(class: "group__kicker") { v => v.text(g.kicker) }
-                                    v.h2(class: "group__title") { v => v.text(g.title) }
-                                    v.p(class: "group__summary") { v => v.text(g.summary) }
-                                }
-                                v.div(class: "group__counts") { v =>
-                                    v.span(class: "group__count") { v => v.text("${shared.ui.kit.pad2(g.items.len())} entries") }
-                                    v.span(class: "group__ready") { v => v.text("${ready} ready in the box") }
-                                }
+                            v.div(class: "group__figure", decorative: true) { v =>
+                                shared.ui.vessel.render(
+                                    shared.ui.vessel.Word { id: "group-${gi}", text: g.index.clone(), natural: 419u64, modifier: "vw--figure" },
+                                    mut v,
+                                )
                             }
-                            v.ul(class: "featlist") { v =>
-                                for j in 0..g.items.len() {
-                                    entities.feature.render_item(g.items[j], mut v)
+                            v.div(class: "group__body") { v =>
+                                v.p(class: "eyebrow") { v => v.text(g.kicker) }
+                                v.h2(class: "group__title") { v => v.text(g.title) }
+                                v.p(class: "group__summary") { v => v.text(g.summary) }
+                                v.details(class: "fold") { v =>
+                                    v.summary(class: "fold__q") { v => v.text("${g.items.len()} entries · ${ready} ready in the box") }
+                                    v.ul(class: "featlist") { v =>
+                                        for j in 0..g.items.len() {
+                                            entities.feature.render_item(g.items[j], mut v)
+                                        }
+                                    }
                                 }
-                            }
-                            v.div(class: "group__back") { v =>
-                                v.link("#top", class: "group__back-link") { v => v.text("Back to contents ↑") }
                             }
                         }
                     }

@@ -27,9 +27,9 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "requirements")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("01") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-1", text: "01", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
-                        v.p(class: "pblock__kicker") { v => v.text("BEFORE YOU DRAW BLOOD") }
+                        v.p(class: "pblock__kicker") { v => v.text("BEFORE YOU START") }
                         v.h2(class: "pblock__title") { v => v.text("What the server needs") }
                         v.p(class: "pblock__lead") { v =>
                             v.text("A Linux server with Docker and Compose, plus git. The installer checks them and stops if something is missing — it will not install or change your system behind your back.")
@@ -52,7 +52,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "quickstart")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("02") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-2", text: "02", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("QUICK START") }
                         v.h2(class: "pblock__title") { v => v.text("The guided install") }
@@ -104,7 +104,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "aftercare")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("03") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-3", text: "03", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("AFTERCARE") }
                         v.h2(class: "pblock__title") { v => v.text("Update, logs, stop") }
@@ -124,9 +124,9 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "wiring")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("04") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-4", text: "04", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
-                        v.p(class: "pblock__kicker") { v => v.text("WIRING THE SENSES") }
+                        v.p(class: "pblock__kicker") { v => v.text("OPTIONAL CONNECTIONS") }
                         v.h2(class: "pblock__title") { v => v.text("Optional systems, one .env") }
                         v.p(class: "pblock__lead") { v =>
                             v.text("Everything except the model brain is optional. Fill only the blocks you want; the rest stay off. Settings changed later through the console or CLI apply without a restart.")
@@ -147,9 +147,9 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "nodes")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("05") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-5", text: "05", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
-                        v.p(class: "pblock__kicker") { v => v.text("A SECOND PAIR OF HANDS") }
+                        v.p(class: "pblock__kicker") { v => v.text("OTHER COMPUTERS") }
                         v.h2(class: "pblock__title") { v => v.text("Matrix Nodes") }
                         v.p(class: "pblock__lead") { v =>
                             v.text("Your laptop, home server or GPU box joins as a node. It needs git and Python 3.10+, not Docker. Nodes call the server outbound — no inbound ports open on the node, and the public node API is off by default.")
@@ -189,7 +189,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "env")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("06") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-6", text: "06", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("THE .ENV CHEAT SHEET") }
                         v.h2(class: "pblock__title") { v => v.text("The lines that matter") }
@@ -213,9 +213,9 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "faq")
                 v.header(class: "pblock__head") { v =>
-                    v.span(class: "pblock__index") { v => v.text("07") }
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-7", text: "07", natural: 419u64, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
-                        v.p(class: "pblock__kicker") { v => v.text("QUESTIONS BEFORE THE NEEDLE") }
+                        v.p(class: "pblock__kicker") { v => v.text("GOOD TO KNOW") }
                         v.h2(class: "pblock__title") { v => v.text("FAQ") }
                     }
                 }

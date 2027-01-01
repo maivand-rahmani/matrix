@@ -1,52 +1,9 @@
-/* entity: release — changelog card + planned variant */
-
-.release {
-position: relative; display: grid; grid-template-columns: minmax(132px, 176px) minmax(0, 1fr);
-gap: clamp(18px, 2.6vw, 38px); padding: clamp(20px, 2.6vw, 34px);
-box-shadow: 0 14px 36px rgb(0 0 0 / .16) }
-.release::after {
-content: ""; position: absolute; left: -1px; top: -1px; width: 58px; height: 3px;
-border-radius: var(--radius) 0 0 0; background: var(--accent) }
-.release__rail {
-display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0;
-padding-right: clamp(12px, 2vw, 22px); border-right: 1px solid var(--line) }
-.release__code { font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .16em; line-height: 1.4; text-transform: uppercase; color: var(--red-text) }
-.release__date { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; line-height: 1.5; color: var(--muted) }
-.release__rail .tag { margin-top: 4px }
-.release__body { min-width: 0 }
-.release__kicker { margin: 0 0 10px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--red-text) }
-.release__title { margin: 0 0 12px; font-size: clamp(1.65rem, 2.4vw, 2.25rem); line-height: 1.08; letter-spacing: -.012em }
-.release__summary { margin: 0 0 16px; max-width: 68ch; font-size: 15.5px; line-height: 1.62; color: var(--ink-soft) }
-.release__list { display: grid; gap: 8px; margin: 0 0 18px }
-.release__list:last-child { margin-bottom: 0 }
-.release__list li { position: relative; padding-left: 20px; max-width: 74ch; font-size: 14.5px; line-height: 1.56; color: var(--muted) }
-.release__list li::before {
-content: ""; position: absolute; left: 2px; top: .58em; width: 7px; height: 7px;
-border-radius: 50% 50% 50% 0; background: var(--accent); transform: rotate(-45deg) }
-.release__note {
-display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 11px 14px;
-border-left: 2px solid var(--amber); border-radius: 0 3px 3px 0; background: var(--amber-soft);
-font-size: 13.5px; line-height: 1.55; color: var(--ink-soft) }
-.release__note-tag { flex: none; padding-top: 2px; font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .14em; color: var(--amber) }
-.release--planned {
-border-color: var(--accent-line);
-background:
-repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 2px, transparent 2px 12px),
-radial-gradient(90% 130% at 0% 0%, var(--accent-wash), transparent 62%),
-linear-gradient(180deg, var(--surface-2), var(--surface));
-box-shadow: 0 26px 60px rgb(0 0 0 / .28), inset 0 0 0 1px var(--accent-soft) }
-.release--planned::after {
-width: 100%; height: 3px; border-radius: var(--radius) var(--radius) 0 0;
-background: linear-gradient(90deg, var(--accent-hot), var(--accent) 32%, transparent 88%) }
-.release--planned .release__title { font-size: clamp(1.9rem, 3vw, 2.75rem); line-height: 1.04 }
-.release--planned .release__rail { border-right-color: var(--accent-line) }
-.release--planned .release__summary { color: var(--ink); opacity: .9 }
-@media (max-width: 720px) {
-.release { grid-template-columns: minmax(0, 1fr); gap: 14px }
-.release__rail {
-flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px;
-padding: 0 0 12px; border-right: 0; border-bottom: 1px solid var(--line) }
-.release__rail .tag { margin-top: 0 }
-.release--planned .release__rail { border-right-color: transparent; border-bottom-color: var(--accent-line) }
-.release__note { flex-direction: column; gap: 4px }
-}
+/* entity: release */
+.release { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 44px; padding: 60px 0; border-top: 1px solid var(--line) }
+.release__rail { display: grid; gap: 12px; justify-items: center; align-content: start; text-align: center }
+.release__title { font-size: clamp(26px, 3vw, 34px); margin-bottom: 12px }
+.release__summary { color: var(--muted) }
+.release__list { margin: 0 0 6px; padding-left: 18px; color: var(--muted); font-size: 15px }
+.release__list li { margin-bottom: 8px }
+.release__note { margin-top: 14px; font: 400 12px/1.7 var(--mono); color: var(--muted) }
+@media (max-width: 760px) { .release { grid-template-columns: minmax(0, 1fr); gap: 20px } }

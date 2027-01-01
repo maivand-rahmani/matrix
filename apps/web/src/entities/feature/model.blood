@@ -50,7 +50,7 @@ pub fn caveat(name: str, note: str) -> FeatureItem {
 pub fn groups() -> Vec<FeatureGroup> {
     let out: Vec<FeatureGroup> = []
     let g: Vec<FeatureItem> = []
-    g.push(ready("Telegram bot", "Full two-way bridge: commands, screens, buttons, voice, files, alerts and live drafts."))
+    g.push(ready("Telegram bot", "Full two-way bridge: commands, screens, buttons, voice, files and alerts."))
     g.push(ready("Alice voice skill", "Yandex Dialogs webhook with normalized Russian commands and a 4.5-second answer budget."))
     g.push(optional("Direct Quasar voice", "Speaks through your Station via the unofficial Yandex Quasar API and a one-time QR login."))
     g.push(optional("HTTP API", "Bearer-auth channel and event endpoints; disabled until MATRIX_API_TOKEN is set."))
@@ -60,7 +60,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "channels"
         index: "01"
         kicker: "CHANNELS"
-        title: "Every way in"
+        title: "Where you talk to it"
         summary: "One memory across every surface you talk to."
         items: move g
     })
@@ -77,7 +77,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "brain"
         index: "02"
         kicker: "BRAIN"
-        title: "The thinking loop"
+        title: "How it thinks"
         summary: "The model reasons when needed. Deterministic code decides what is allowed."
         items: move g
     })
@@ -94,7 +94,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "autonomy"
         index: "03"
         kicker: "AUTONOMY"
-        title: "Long-lived goals"
+        title: "Long-term goals"
         summary: "It remembers what you are trying to finish and keeps walking toward it."
         items: move g
     })
@@ -111,8 +111,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "memory"
         index: "04"
         kicker: "MEMORY"
-        title: "Memory that knows what it knows"
-        summary: "Evidence with provenance, not a soup of embeddings."
+        title: "Memory"
+        summary: "Every fact keeps a record of where it came from."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -131,8 +131,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "models"
         index: "05"
         kicker: "MODEL HUB"
-        title: "Bring your own brain stem"
-        summary: "A role-based router, not a hard-coded model string."
+        title: "Models"
+        summary: "Choose which model does which job."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -149,8 +149,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "events"
         index: "06"
         kicker: "EVENTS"
-        title: "The world wakes it up"
-        summary: "A durable queue plus a read-only watch routine."
+        title: "Events and background checks"
+        summary: "It notices what is new, and only reads while doing so."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -169,8 +169,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "personal"
         index: "07"
         kicker: "PERSONAL"
-        title: "Life admin, handled"
-        summary: "The small things that make an agent feel lived-in."
+        title: "Reminders, mail and calendar"
+        summary: "The everyday things."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -187,7 +187,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "control"
         index: "08"
         kicker: "CONTROL"
-        title: "One console, two doors"
+        title: "Settings and control"
         summary: "Telegram and the CLI write the same database-backed settings. No restart."
         items: move g
     })
@@ -204,7 +204,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "nodes"
         index: "09"
         kicker: "MATRIX NODES"
-        title: "More computers, one agent"
+        title: "Other computers"
         summary: "Your laptop, home server or GPU box joins as a second pair of hands."
         items: move g
     })
@@ -222,8 +222,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "extensions"
         index: "10"
         kicker: "EXTENSIONS"
-        title: "Bolt on new limbs"
-        summary: "Anything with a process can become part of the agent."
+        title: "Extensions"
+        summary: "Add your own tools, MCP servers and programs."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -242,7 +242,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "telegram"
         index: "11"
         kicker: "TELEGRAM"
-        title: "A proper cockpit"
+        title: "The Telegram side"
         summary: "Far more than slash commands."
         items: move g
     })
@@ -260,7 +260,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "safety"
         index: "12"
         kicker: "SAFETY"
-        title: "Code decides, never the model"
+        title: "Safety"
         summary: "Barriers around dangerous action, with honest limits written down."
         items: move g
     })
@@ -280,8 +280,8 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "ops"
         index: "13"
         kicker: "OPERATIONS"
-        title: "Quiet, durable plumbing"
-        summary: "Boring on purpose so the interesting part can be alive."
+        title: "Reliability"
+        summary: "It survives restarts and tells you when something breaks."
         items: move g
     })
     let g: Vec<FeatureItem> = []
@@ -297,7 +297,7 @@ pub fn groups() -> Vec<FeatureGroup> {
         id: "edges"
         index: "14"
         kicker: "EDGES"
-        title: "Not in the box (yet)"
+        title: "What it does not do"
         summary: "What Matrix deliberately does not do, and what is still on the table."
         items: move g
     })

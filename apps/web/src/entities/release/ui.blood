@@ -19,6 +19,18 @@ pub fn render_badge(s: ReleaseStatus, mut v: web.View<()>) {
     shared.ui.kit.tag(status_label(s), status_tone(s), mut v)
 }
 
+priv fn word_for(code: str) -> shared.ui.vessel.Word {
+    let (natural, id): (u64, str) = match code {
+        "NEXT" => (910u64, "next"),
+        "0.2.4" => (801u64, "v024"),
+        "0.2.1" => (762u64, "v021"),
+        "0.2.0" => (806u64, "v020"),
+        "63c0bdc" => (1321u64, "c63"),
+        _ => (777u64, "v100"),
+    }
+    shared.ui.vessel.Word { id: id.clone(), text: code.clone(), natural: natural, modifier: "vw--figure" }
+}
+
 pub fn render_card(r: Release, featured: bool, mut v: web.View<()>) {
     let cls = if featured { "release release--planned" } else { "release" }
     v.cls("article", cls) { v =>
@@ -26,24 +38,23 @@ pub fn render_card(r: Release, featured: bool, mut v: web.View<()>) {
             v.attr("id", "transfusion")
         }
         v.div(class: "release__rail") { v =>
-            v.span(class: "release__code") { v => v.text(r.code) }
-            v.span(class: "release__date") { v => v.text(r.date) }
-            shared.ui.kit.tag(status_label(r.status), status_tone(r.status), mut v)
+            shared.ui.vessel.render(word_for(r.code), mut v)
+            v.p(class: "eyebrow") { v => v.text("${r.kicker} · ${r.date}") }
+            render_badge(r.status, mut v)
         }
         v.div(class: "release__body") { v =>
-            v.p(class: "release__kicker") { v => v.text(r.kicker) }
             v.h2(class: "release__title") { v => v.text(r.title) }
             v.p(class: "release__summary") { v => v.text(r.summary) }
-            v.ul(class: "release__list") { v =>
-                for i in 0..r.items.len() {
-                    v.li { v => v.text(r.items[i]) }
+            v.details(class: "fold") { v =>
+                v.summary(class: "fold__q") { v => v.text("What is inside (${r.items.len()})") }
+                v.ul(class: "release__list") { v =>
+                    for i in 0..r.items.len() {
+                        v.li { v => v.text(r.items[i]) }
+                    }
                 }
             }
             if !r.note.is_empty() {
-                v.p(class: "release__note") { v =>
-                    v.span(class: "release__note-tag") { v => v.text("NOTE") }
-                    v.span { v => v.text(r.note) }
-                }
+                v.p(class: "release__note") { v => v.text(r.note) }
             }
         }
     }

@@ -6,9 +6,9 @@
 .transport{display:flex;justify-content:space-between;align-items:center;padding:4px 6px}
 .key{width:54px;height:54px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line-strong);display:grid;place-items:center}
 .key svg{width:24px;height:24px}
-.key.main{width:68px;height:68px;background:var(--accent);border-color:var(--accent-deep);color:var(--accent-ink);box-shadow:0 5px 0 -1px var(--accent-deep),0 12px 22px rgb(196 22 46 / .26)}
+.key.main{width:68px;height:68px;background:var(--accent);border-color:var(--accent-deep);color:var(--accent-ink);box-shadow:0 5px 0 -1px var(--accent-deep),0 12px 22px rgb(91 16 31 / .22)}
 .volume{display:flex;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;margin-top:12px;overflow:hidden}
 .volume button{flex:1;display:grid;place-items:center;height:46px}
 .volume button+button{border-left:1px solid var(--line)}
 .moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-.moods button{border-radius:6px;color:#fff4f0;min-height:86px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font-weight:600;font-size:13px;line-height:1.2;border:1px solid rgb(255 255 255 / .14);box-shadow:var(--shadow-sm)}
+.moods button{border-radius:6px;color:#fbeeea;min-height:86px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;font-weight:600;font-size:13px;line-height:1.2;border:1px solid rgb(255 255 255 / .14);box-shadow:var(--shadow-sm)}

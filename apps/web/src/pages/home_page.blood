@@ -1,4 +1,4 @@
-/// Home: hero, circulation, the Blood transfusion callout, previews and install CTA.
+/// Home: what it is, a day with it, what it keeps, where it lives, its limits, install.
 namespace pages.home_page
 
 @derive(Copy)
@@ -8,22 +8,19 @@ impl shared.lib.page.Page for Home {
     fn meta(_page: Self) -> shared.config.PageMeta {
         shared.config.PageMeta {
             route: "/"
-            title: "Matrix — a personal AI agent with a pulse"
-            description: "Self-hosted personal AI agent on your own server: Telegram and Alice, durable goals, memory with provenance, a deterministic safety policy and Matrix Nodes. Written in Python today; its website is 100% Blood."
+            title: "Matrix — your own AI agent on your own server"
+            description: "A self-hosted personal AI agent for Telegram and Yandex Alice: memory, reminders, mail and calendar, server work, long-lived goals, and a confirmation step decided by code."
         }
     }
-    fn render(_page: Self, ctx: shared.config.PageContext, mut v: web.View<()>) {
+    fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
         v.div(class: "page-shell") { v =>
             widgets.site_header.render("home", false, mut v)
             v.main(class: "site-main", id: "main") { v =>
-                widgets.hero.render(ctx.wasm_url, mut v)
-                widgets.ticker.render(mut v)
-                widgets.circulation.render(ctx.wasm_url, mut v)
-                shared.ui.kit.ooze(mut v)
-                widgets.transfusion.render(mut v)
-                widgets.feature_preview.render(mut v)
-                widgets.autonomy_lab.render(ctx, mut v)
-                widgets.changelog_preview.render(mut v)
+                widgets.hero.render(mut v)
+                widgets.day.render(mut v)
+                widgets.triptych.render(mut v)
+                widgets.reach.render(mut v)
+                widgets.limits.render(mut v)
                 widgets.install_cta.render(mut v)
             }
             widgets.site_footer.render(mut v)
