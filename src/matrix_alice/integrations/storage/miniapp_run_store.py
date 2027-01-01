@@ -169,6 +169,25 @@ class MiniAppRunStore:
             return None
         return _build_record(row)
 
+    def find_by_job(self, owner_id, job_id) -> dict | None:
+        """Return the owner's run request for a launched job, if any."""
+        owner = _require_owner(owner_id)
+        if (
+            isinstance(job_id, bool)
+            or not isinstance(job_id, int)
+            or job_id <= 0
+        ):
+            return None
+        row = self.db.query_one(
+            f"SELECT {_COLUMNS} FROM miniapp_run_requests "
+            "WHERE owner_id = ? AND job_id = ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (owner, job_id),
+        )
+        if row is None:
+            return None
+        return _build_record(row)
+
     def claim(self, token, owner_id) -> tuple[str, dict | None]:
         key = _lookup(token, owner_id)
         if key is None:

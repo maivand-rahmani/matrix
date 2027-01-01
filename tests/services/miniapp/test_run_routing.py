@@ -43,6 +43,9 @@ class RunService:
     def cancel(self, owner, number):
         return self._call("cancel", owner, number)
 
+    def retry_preview(self, owner, number):
+        return self._call("retry_preview", owner, number)
+
 
 class RunRoutingTests(unittest.TestCase):
     def setUp(self):
@@ -69,10 +72,11 @@ class RunRoutingTests(unittest.TestCase):
             ("confirm", {"token": "preview-token"}, ("confirm", "tg:100", "preview-token")),
             ("get", {"id": 7}, ("get", "tg:100", 7)),
             ("cancel", {"id": 7}, ("cancel", "tg:100", 7)),
+            ("retry", {"id": 7}, ("retry_preview", "tg:100", 7)),
         )
         for verb, args, expected in cases:
             status, body = self.call("run." + verb, args)
-            self.assertEqual((status, body["ok"], body["value"]), (200, True, verb))
+            self.assertEqual((status, body["ok"], body["value"]), (200, True, expected[0]))
             self.assertEqual(self.service.calls[-1], expected)
 
         calls = list(self.service.calls)
@@ -88,6 +92,8 @@ class RunRoutingTests(unittest.TestCase):
             ("confirm", {"token": "x", "task": "replacement"}),
             ("get", {"id": 7, "channel": "telegram"}),
             ("cancel", {"id": 7, "destructive": False}),
+            ("retry", {"id": 7, "task": "changed"}),
+            ("retry", {}),
             ("unknown", {}),
         ):
             status, body = self.call("run." + verb, args)
@@ -107,8 +113,14 @@ class RunRoutingTests(unittest.TestCase):
         status, body = self.call("run.options", {})
         self.assertEqual(status, 200)
         self.assertEqual(
-            (body["ok"], body["available"], body["agents"], body["models"]),
-            (True, False, [], []),
+            (
+                body["ok"],
+                body["available"],
+                body["working_dir"],
+                body["agents"],
+                body["models"],
+            ),
+            (True, False, "", [], []),
         )
         status, body = self.call("run.confirm", {"token": "x"})
         self.assertEqual((status, body["ok"], body["say"]), (200, False, "unavailable"))
@@ -184,6 +196,7 @@ class RunWiringTests(unittest.TestCase):
                 calls.append(("session", title, directory, options))
                 return "ses_example"
 
+
             def prompt(self, session_id, text):
                 calls.append(("prompt", session_id, text))
                 prompted.set()
@@ -214,6 +227,7 @@ class RunWiringTests(unittest.TestCase):
         self.assertEqual((status, preview["ok"]), (200, True))
         self.assertEqual(preview["task"], "first line\nsecond line")
         self.assertEqual(preview["model"], "example/model/low")
+        self.assertEqual(preview["working_dir"], app.settings.opencode_dir)
         self.assertEqual(calls, [])
 
         token = preview["token"]
@@ -227,6 +241,8 @@ class RunWiringTests(unittest.TestCase):
         status, replay = send("confirm", {"token": token})
         self.assertEqual((status, replay["run_id"], replay["reused"]), (200, job_id, True))
         self.assertEqual(sum(call[0] == "prompt" for call in calls), 1)
+        session_call = next(c for c in calls if c[0] == "session")
+        self.assertEqual(session_call[2], app.settings.opencode_dir)
         self.assertIn("first line\nsecond line", next(c[2] for c in calls if c[0] == "prompt"))
 
         status, live = send("get", {"id": job_id})
@@ -236,6 +252,16 @@ class RunWiringTests(unittest.TestCase):
         self.assertTrue(finished.wait(5))
         status, result = send("get", {"id": job_id})
         self.assertEqual((status, result["status"], result["result"]), (200, "done", "done"))
+        self.assertFalse(result["result_truncated"])
+        self.assertFalse(result["error_truncated"])
+        self.assertTrue(result["retryable"])
+
+        status, retry_preview = send("retry", {"id": job_id})
+        self.assertEqual((status, retry_preview["ok"]), (200, True))
+        self.assertEqual(retry_preview["task"], "first line\nsecond line")
+        self.assertEqual(retry_preview["model"], "example/model/low")
+        self.assertNotEqual(retry_preview["token"], token)
+        self.assertEqual(send("retry", {"id": job_id}, user=200)[0], 403)
 
     def test_two_signed_owners_cannot_inspect_or_cancel_each_others_runs(self):
         app = self.build(owners="100,200")

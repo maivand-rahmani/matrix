@@ -7,16 +7,27 @@ answered. Buttons run the same router and store methods as the chat buttons.
 from __future__ import annotations
 
 import json
+import math
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from ...core.planning import parse_reminder
+from ...core.ai import ROLES
+from ...core.ai.models import BILLINGS
+from ...core.autonomy import AUTONOMY_LEVELS, LIMIT_DEFAULTS
+from ...core.planning import parse_event, parse_reminder
+from ...core.preferences import RESPONSE_STYLES, canonical_timezone_name
 from ...core.safety.redaction import redact_text
 from ...core.telegram.models import TelegramContext
+from ...core.telegram.settings import SURFACES
 from ...observability import log
+from ..config.service import ConfigError
+from ..extensions import ExtensionError
 from ..goals import GoalError
+from ..nodes import NodeError
 from ..telegram.panels import SPEAKER_COMMANDS, STYLES, VOICE_MODES
+from ..telegram.settings import AgentSettingsError
 from . import auth
 from .assets import ASSET_MANIFEST, ASSET_PREFIX, get_asset
 from .screens import SCREENS, Screens, clean
@@ -31,6 +42,7 @@ _FIVE_YEARS = 5 * 365 * 86400
 
 
 _OFF_LOG = "miniapp is off: TELEGRAM_MINIAPP_URL must be https://HOST or https://HOST/app"
+_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 def app_url(settings) -> str:
@@ -94,11 +106,43 @@ def _words(value, limit: int) -> str:
     return text
 
 
+def _block(value, limit: int) -> str:
+    text = str(value if value is not None else "").strip()
+    if not text:
+        raise Refused("empty")
+    return text[:limit]
+
+
+def _flag(value) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (0, 1):
+        return bool(value)
+    low = str(value if value is not None else "").strip().lower()
+    if low in ("true", "1", "on", "yes"):
+        return True
+    if low in ("false", "0", "off", "no"):
+        return False
+    raise Refused("bad_value")
+
+
 def _number(value) -> int:
+    if isinstance(value, bool):
+        raise Refused("gone")
     try:
         return int(value)
     except (TypeError, ValueError):
         raise Refused("gone") from None
+
+
+def _clean_list(values, limit: int = 20, width: int = 120) -> list:
+    if not isinstance(values, (list, tuple)):
+        return []
+    result = []
+    for item in values[:limit]:
+        if isinstance(item, str) and item.strip():
+            result.append(clean(item, width))
+    return result
 
 
 class MiniApp:
@@ -198,11 +242,12 @@ class MiniApp:
             return {"ok": False, "say": exc.key, "text": clean(exc.text, 300)}
         except RunError as exc:
             return {"ok": False, "say": exc.code, "code": exc.code}
+        except (GoalError, ConfigError, ExtensionError, NodeError, AgentSettingsError) as exc:
+            # Refusals from the management services are written for the person.
+            return {"ok": False, "say": "failed", "text": clean(str(exc), 300)}
         except Exception as exc:
             log("miniapp button failed", area, type(exc).__name__)
-            # A goal's refusal is written for the person who pressed.
-            text = str(exc) if isinstance(exc, GoalError) else ""
-            return {"ok": False, "say": "failed", "text": clean(text, 300)}
+            return {"ok": False, "say": "failed", "text": ""}
         self.router._audit("miniapp_button", ctx, summary=f"miniapp {verb}")
         return {"ok": True, **result}
 
@@ -214,7 +259,12 @@ class MiniApp:
         service = self.tasks
         if service is None:
             if name == "options" and not args:
-                return {"available": False, "agents": [], "models": []}
+                return {
+                    "available": False,
+                    "working_dir": "",
+                    "agents": [],
+                    "models": [],
+                }
             raise Refused("unavailable")
         owner = ctx.user_key
         if name == "options" and not args:
@@ -225,6 +275,8 @@ class MiniApp:
             return service.confirm(owner, args["token"])
         if name == "get" and set(args) == {"id"}:
             return service.get(owner, args["id"])
+        if name == "retry" and set(args) == {"id"}:
+            return service.retry_preview(owner, args["id"])
         if name == "cancel" and set(args) == {"id"}:
             return service.cancel(owner, args["id"])
         raise Refused("bad_request")
@@ -293,11 +345,150 @@ class MiniApp:
             raise Refused("off")
         return console.goals
 
+    @staticmethod
+    def _hhmm(value, *, allow_empty=True) -> str:
+        text = str(value or "").strip()
+        if not text:
+            if allow_empty:
+                return ""
+            raise Refused("bad_value")
+        if not _HHMM_RE.match(text):
+            raise Refused("bad_value")
+        return text
+
+    @staticmethod
+    def _priority(value) -> int:
+        if isinstance(value, bool):
+            raise Refused("bad_value")
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            raise Refused("bad_value") from None
+        if number not in (1, 2, 3):
+            raise Refused("bad_value")
+        return number
+
+    @staticmethod
+    def _criteria(value) -> list:
+        if isinstance(value, str):
+            parts = re.split(r"[\n;]+", value)
+        elif isinstance(value, (list, tuple)):
+            if not all(isinstance(item, str) for item in value):
+                raise Refused("bad_value")
+            parts = list(value)
+        else:
+            raise Refused("bad_value")
+        return [item.strip()[:200] for item in parts if item.strip()][:8]
+
+    def _do_note(self, ctx, name, args):
+        store, uid = self._store(), self.router._uid(ctx)
+        if name == "add":
+            text = _block(args.get("text"), 4000)
+            ident = store.add_note(uid, text)
+            return {"say": "added", "id": ident}
+        if name == "edit":
+            number = _number(args.get("id"))
+            text = _block(args.get("text"), 4000)
+            if not store.update_note(uid, number, text):
+                raise Refused("gone")
+            return {"say": "saved"}
+        if name == "delete":
+            if not store.remove_note_by_id(uid, _number(args.get("id"))):
+                raise Refused("gone")
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_calendar(self, ctx, name, args):
+        store, uid = self._store(), self.router._uid(ctx)
+        if name == "add":
+            now = float(self.router._now())
+            zone = self.router._tz_name(ctx)
+            if str(args.get("text") or "").strip():
+                text = _words(args.get("text"), 500)
+                event = parse_event(text, now, zone)
+                if event is None:
+                    event = parse_event("добавь встречу " + text, now, zone)
+                if event is None:
+                    raise Refused("no_event")
+                ident = store.add_event(
+                    uid, event["title"], event["start_at"], event.get("end_at")
+                )
+            else:
+                title = _words(args.get("title"), 200)
+                raw = args.get("start_at")
+                if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                    raise Refused("bad_value")
+                start_at = float(raw)
+                if (
+                    not math.isfinite(start_at)
+                    or not now - 86400 < start_at < now + _FIVE_YEARS
+                ):
+                    raise Refused("past")
+                end_at = args.get("end_at")
+                if end_at is not None:
+                    if isinstance(end_at, bool) or not isinstance(end_at, (int, float)):
+                        raise Refused("bad_value")
+                    end_at = float(end_at)
+                    if not math.isfinite(end_at) or end_at <= start_at:
+                        raise Refused("bad_value")
+                ident = store.add_event(uid, title, start_at, end_at)
+            return {"say": "added", "id": ident}
+        if name == "delete":
+            if not store.remove_event_by_id(uid, _number(args.get("id"))):
+                raise Refused("gone")
+            return {"say": "saved"}
+        raise Refused("stale")
+
     def _do_goal(self, ctx, name, args):
         goals, user = self._goals(ctx), ctx.user_key
         if name == "add":
-            goals.create(user, _words(args.get("text"), 200))
+            raw_title = args.get("text") if "text" in args else args.get("title")
+            title = _words(raw_title, 200)
+            extra = {}
+            if "description" in args:
+                raw = str(args.get("description") or "").strip()
+                if raw:
+                    extra["description"] = raw[:2000]
+            if "criteria" in args:
+                extra["criteria"] = self._criteria(args.get("criteria"))
+            if "priority" in args:
+                extra["priority"] = self._priority(args.get("priority"))
+            if "deadline" in args:
+                deadline = str(args.get("deadline") or "").strip()
+                if deadline:
+                    extra["deadline"] = deadline
+            goals.create(user, title, **extra)
             return {"say": "goal_added"}
+        if name == "update":
+            number = _number(args.get("id"))
+            changes = {}
+            if "title" in args:
+                changes["title"] = _words(args.get("title"), 200)
+            if "description" in args:
+                raw = str(args.get("description") or "").strip()
+                if raw:
+                    changes["description"] = raw[:2000]
+            if "priority" in args:
+                changes["priority"] = self._priority(args.get("priority"))
+            if "deadline" in args:
+                deadline = str(args.get("deadline") or "").strip()
+                if deadline:
+                    changes["deadline"] = deadline
+            if "criteria" in args:
+                changes["criteria"] = self._criteria(args.get("criteria"))
+            if "autonomy" in args:
+                auto = str(args.get("autonomy") or "").strip().lower()
+                if auto == "default":
+                    auto = ""
+                if auto and auto not in AUTONOMY_LEVELS:
+                    raise Refused("bad_value")
+                changes["autonomy"] = auto
+            if "direction" in args:
+                changes["direction"] = _words(args.get("direction"), 1500)
+            if not changes:
+                raise Refused("bad_request")
+            goals.update(number, user, **changes)
+            return {"say": "saved"}
         action = {"pause": "pause", "resume": "resume", "done": "complete", "cancel": "cancel"}.get(name)
         if action is None:
             raise Refused("stale")
@@ -438,3 +629,431 @@ class MiniApp:
         else:
             raise Refused("stale")
         return {"say": "saved"}
+
+    def _do_agents(self, ctx, name, args):
+        if name not in ("set", "reset"):
+            raise Refused("stale")
+        router = self.router
+        service = getattr(router, "agent_settings", None)
+        if service is None or getattr(router, "store", None) is None:
+            raise Refused("off")
+        key = str(args.get("key") or "").strip().lower()
+        if key not in ("agent", "agent_model", "direct_model"):
+            raise Refused("bad_value")
+        scope = str(args.get("scope") or "chat").strip().lower()
+        if scope not in ("chat", "channel", "user"):
+            raise Refused("bad_value")
+        surface = str(args.get("surface") or router._surface(ctx))
+        if surface not in SURFACES:
+            raise Refused("bad_value")
+        chat_id = str(getattr(ctx, "chat_id", "") or "")
+        uid = router._uid(ctx)
+        if name == "set":
+            raw = str(args.get("value") or "").strip()
+            if not raw:
+                raise Refused("empty")
+            if key == "agent":
+                value = service.validate_agent(raw)
+            elif key == "agent_model":
+                value = service.validate_agent_model(raw).key
+            else:
+                value = service.validate_direct_model(raw).key
+            saved = service.set_setting(
+                key,
+                value,
+                surface=surface,
+                chat_id=chat_id,
+                user_id=uid,
+                scope=scope,
+                updated_by=ctx.user_key,
+            )
+            applied = {}
+            state = self._router_state(ctx)
+            if state is not None:
+                try:
+                    applied = service.apply_to_session(state, key, saved)
+                except Exception as exc:
+                    log("miniapp agent apply failed", type(exc).__name__)
+            return {"say": "saved", "applied": bool(applied.get("applied")),
+                    "deferred": bool(applied.get("deferred")),
+                    "rotated": bool(applied.get("rotated"))}
+        service.reset_setting(
+            key,
+            surface=surface,
+            chat_id=chat_id,
+            user_id=uid,
+            scope=scope,
+        )
+        if key == "agent":
+            state = self._router_state(ctx)
+            if state is not None and not bool(getattr(state, "busy", False)):
+                try:
+                    state.drop_session(delete=True)
+                except Exception:
+                    pass
+        return {"say": "saved"}
+
+    def _router_state(self, ctx):
+        getter = getattr(self.router, "_state", None)
+        if not callable(getter):
+            return None
+        try:
+            return getter(ctx)
+        except Exception as exc:
+            log("miniapp state read failed", type(exc).__name__)
+            return None
+
+    def _do_matrix(self, ctx, name, args):
+        console = getattr(self.router, "console", None)
+        if console is None:
+            raise Refused("off")
+        manages = getattr(self.router, "manages", None)
+        if callable(manages):
+            try:
+                if not manages(ctx):
+                    raise Refused("off")
+            except Refused:
+                raise
+            except Exception:
+                raise Refused("off") from None
+        config = getattr(console, "config", None)
+        hub = getattr(console, "hub", None)
+        if config is None:
+            raise Refused("off")
+        actor = ctx.user_key
+        if name in ("role.set", "role.reset"):
+            if hub is None:
+                raise Refused("off")
+            role = str(args.get("role") or "").strip()
+            if role not in ROLES:
+                raise ConfigError("роль: " + ", ".join(ROLES))
+            if name == "role.reset":
+                config.reset_role(role, actor=actor)
+                return {"say": "saved"}
+            if not any(k in args for k in ("model", "effort", "fallback", "max_tokens")):
+                raise Refused("bad_request")
+            changes = {}
+            if "model" in args:
+                model = str(args.get("model") or "").strip()
+                if not model:
+                    raise Refused("empty")
+                head = model.split("/", 1)[0]
+                if "/" in model and head not in hub.providers():
+                    raise ConfigError(f"нет провайдера «{head}»; без провайдера это OpenCode Go")
+                changes["model"] = model
+            if "effort" in args:
+                changes["effort"] = str(args.get("effort") or "").strip()
+            if "fallback" in args:
+                raw = args.get("fallback")
+                if isinstance(raw, str):
+                    chain = [] if raw.strip() in ("", "-") else [
+                        part.strip() for part in raw.split(",") if part.strip()
+                    ]
+                elif isinstance(raw, (list, tuple)):
+                    if not all(isinstance(item, str) for item in raw):
+                        raise Refused("bad_value")
+                    chain = [part.strip() for part in raw if part.strip()]
+                else:
+                    raise Refused("bad_value")
+                if len(chain) > 10 or any(len(item) > 200 for item in chain):
+                    raise Refused("bad_value")
+                changes["fallback"] = chain
+            if "max_tokens" in args:
+                raw = args.get("max_tokens")
+                if raw in ("", None, 0):
+                    raise Refused("bad_value")
+                if isinstance(raw, bool):
+                    raise Refused("bad_value")
+                try:
+                    number = int(raw)
+                except (TypeError, ValueError):
+                    raise Refused("bad_value") from None
+                if number <= 0 or number > 2_000_000:
+                    raise Refused("bad_value")
+                changes["max_tokens"] = number
+            config.set_role(role, **changes, actor=actor)
+            ready = None
+            try:
+                ready = bool(hub.available(role))
+            except Exception:
+                ready = None
+            return {"say": "saved", "ready": ready}
+        if name == "paid":
+            raw = args.get("enabled") if "enabled" in args else args.get("value")
+            enabled = _flag(raw)
+            config.set("models.allow_paid_fallback", enabled, actor=actor)
+            return {"say": "saved"}
+        if name in ("provider.toggle", "provider.billing"):
+            if hub is None:
+                raise Refused("off")
+            ident = str(args.get("id") or "").strip()
+            if ident not in hub.providers():
+                raise ConfigError(f"нет провайдера «{ident}»")
+            if name == "provider.toggle":
+                enabled = _flag(args.get("enabled"))
+                config.set_provider(ident, {"enabled": enabled}, actor=actor)
+            else:
+                billing = str(args.get("billing") or "").strip()
+                if billing not in BILLINGS:
+                    raise ConfigError("billing: " + ", ".join(BILLINGS))
+                config.set_provider(ident, {"billing": billing}, actor=actor)
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_autonomy(self, ctx, name, args):
+        console = getattr(self.router, "console", None)
+        if console is None:
+            raise Refused("off")
+        manages = getattr(self.router, "manages", None)
+        if callable(manages):
+            try:
+                if not manages(ctx):
+                    raise Refused("off")
+            except Refused:
+                raise
+            except Exception:
+                raise Refused("off") from None
+        config = getattr(console, "config", None)
+        if config is None:
+            raise Refused("off")
+        actor = ctx.user_key
+        if name == "level":
+            level = str(args.get("level") or "").strip().lower()
+            if level not in AUTONOMY_LEVELS:
+                raise ConfigError("уровень: " + ", ".join(AUTONOMY_LEVELS))
+            config.set_autonomy(level, actor=actor)
+            return {"say": "saved"}
+        if name == "limit":
+            limit = str(args.get("name") or "").strip()
+            if limit not in LIMIT_DEFAULTS:
+                raise ConfigError("лимиты: " + ", ".join(LIMIT_DEFAULTS))
+            raw = args.get("value")
+            if isinstance(raw, bool) or raw is None or raw == "":
+                raise Refused("bad_value")
+            config.set_limit(limit, raw, actor=actor)
+            return {"say": "saved"}
+        if name == "executor":
+            value = str(args.get("value") or args.get("executor") or "").strip()
+            kind, sep, target = value.partition(":")
+            if kind not in ("opencode", "node", "ext") or (
+                kind == "opencode" and sep
+            ) or (kind != "opencode" and not target):
+                raise ConfigError("opencode, node:ИМЯ или ext:ИМЯ")
+            if kind == "node":
+                nodes = getattr(console, "nodes", None)
+                if nodes is not None:
+                    names = {getattr(node, "name", "") for node in nodes.nodes()}
+                    if target not in names:
+                        raise ConfigError(f"нет устройства «{target}»")
+            if kind == "ext":
+                extensions = getattr(console, "extensions", None)
+                if extensions is not None:
+                    ids = {str(row.get("id") or "") for row in extensions.describe()}
+                    if target not in ids:
+                        raise ConfigError(f"нет расширения «{target}»")
+            config.set("executor", value, actor=actor)
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_nodes(self, ctx, name, args):
+        console = getattr(self.router, "console", None)
+        if console is None:
+            raise Refused("off")
+        manages = getattr(self.router, "manages", None)
+        if callable(manages):
+            try:
+                if not manages(ctx):
+                    raise Refused("off")
+            except Refused:
+                raise
+            except Exception:
+                raise Refused("off") from None
+        nodes = getattr(console, "nodes", None)
+        if nodes is None:
+            raise Refused("off")
+        if name == "pair":
+            code = nodes.create_pairing()
+            return {
+                "code": clean(code, 40),
+                "server": clean(getattr(console, "server_url", ""), 300),
+            }
+        if name in ("approve", "remove", "allow", "deny"):
+            target = _words(args.get("name"), 60)
+            if name == "approve":
+                granted = nodes.approve(target)
+                return {"say": "saved", "granted": _clean_list(list(granted or []), 40, 80)}
+            if name == "remove":
+                nodes.remove(target)
+                return {"say": "saved"}
+            capability = _words(args.get("capability"), 80)
+            allowed = nodes.allow(target, capability, name == "allow")
+            return {"say": "saved", "allowed": _clean_list(list(allowed or []), 40, 80)}
+        if name == "cancel":
+            if not nodes.cancel(_number(args.get("id"))):
+                raise Refused("gone")
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_ext(self, ctx, name, args):
+        console = getattr(self.router, "console", None)
+        if console is None:
+            raise Refused("off")
+        manages = getattr(self.router, "manages", None)
+        if callable(manages):
+            try:
+                if not manages(ctx):
+                    raise Refused("off")
+            except Refused:
+                raise
+            except Exception:
+                raise Refused("off") from None
+        extensions = getattr(console, "extensions", None)
+        if extensions is None:
+            raise Refused("off")
+        ident = str(args.get("id") or "").strip()
+        if not ident or len(ident) > 64:
+            raise Refused("bad_value")
+        if name == "enable":
+            fingerprint = str(args.get("fingerprint") or "").strip()
+            if not fingerprint:
+                raise Refused("bad_value")
+            manifest, _folder = extensions.get(ident)
+            if manifest.fingerprint() != fingerprint:
+                raise Refused("ext_changed")
+            extensions.enable(ident, actor=ctx.user_key, expected_fingerprint=fingerprint)
+            return {"say": "saved"}
+        if name == "disable":
+            extensions.get(ident)
+            extensions.disable(ident, actor=ctx.user_key)
+            return {"say": "saved"}
+        if name == "check":
+            return {"result": clean(extensions.check(ident), 2000)}
+        raise Refused("stale")
+
+    def _do_pref(self, ctx, name, args):
+        if name != "set":
+            raise Refused("stale")
+        router = self.router
+        service = getattr(router, "preferences", None)
+        if service is None or not getattr(service, "enabled", False):
+            raise Refused("off")
+        key = str(args.get("key") or "").strip().lower()
+        if key == "response_style":
+            value = str(args.get("value") or "").strip().lower()
+            if value not in RESPONSE_STYLES:
+                raise Refused("bad_value")
+            apply_style = getattr(router, "_apply_style", None)
+            if callable(apply_style):
+                applied = apply_style(ctx, value)
+                if str(getattr(applied, "_result", "")) == "denied":
+                    raise Refused("failed", str(getattr(applied, "text", "") or ""))
+            else:
+                service.update(ctx.user_key, response_style=value)
+            return {"say": "saved"}
+        if key in ("avoid_tech", "prefer_telegram", "quiet"):
+            value = _flag(args.get("value"))
+            service.update(ctx.user_key, **{key: value})
+            return {"say": "saved"}
+        if key == "quiet_hours":
+            start = self._hhmm(args.get("start"))
+            end = self._hhmm(args.get("end"))
+            if bool(start) != bool(end):
+                raise Refused("bad_value")
+            service.update(ctx.user_key, quiet_start=start, quiet_end=end)
+            return {"say": "saved"}
+        if key in ("quiet_start", "quiet_end"):
+            value = self._hhmm(args.get("value"))
+            service.update(ctx.user_key, **{key: value})
+            return {"say": "saved"}
+        if key == "timezone":
+            raw = str(args.get("value") or "").strip()
+            if raw:
+                canonical = canonical_timezone_name(raw)
+                if not canonical:
+                    raise Refused("bad_value")
+                raw = canonical
+            service.update(ctx.user_key, timezone=raw)
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_notify(self, ctx, name, args):
+        router = self.router
+        store = getattr(router, "store", None)
+        chat_id = str(getattr(ctx, "chat_id", "") or "")
+        if store is None or not chat_id:
+            raise Refused("off")
+        if name == "set":
+            enabled = _flag(args.get("enabled"))
+            store.set_notifications_enabled(chat_id, enabled)
+            service = getattr(router, "agent_settings", None)
+            if service is not None:
+                try:
+                    service.set_setting(
+                        "notify",
+                        "1" if enabled else "0",
+                        surface=router._surface(ctx),
+                        chat_id=chat_id,
+                        user_id=router._uid(ctx),
+                        scope="chat",
+                        updated_by=ctx.user_key,
+                    )
+                except Exception as exc:
+                    log("miniapp notify setting failed", type(exc).__name__)
+            self._router_state(ctx)
+            return {"say": "saved"}
+        if name == "quiet":
+            start = self._hhmm(args.get("start"))
+            end = self._hhmm(args.get("end"))
+            if bool(start) != bool(end):
+                raise Refused("bad_value")
+            store.set_quiet_hours(chat_id, start, end)
+            return {"say": "saved"}
+        raise Refused("stale")
+
+    def _do_profile(self, ctx, name, args):
+        router = self.router
+        identity = getattr(router, "identity", None)
+        if identity is None or not getattr(identity, "enabled", True):
+            raise Refused("off")
+        if name == "link":
+            code = str(args.get("code") or "").strip()
+            if not code:
+                created = identity.create_code(ctx.user_key, channel="telegram")
+                if not created:
+                    raise Refused("off")
+                bot = str(
+                    getattr(
+                        getattr(router, "settings", None),
+                        "telegram_bot_username",
+                        "",
+                    )
+                    or ""
+                ).lstrip("@")
+                url = f"https://t.me/{bot}?start=link_{created}" if bot else ""
+                return {
+                    "code": clean(created, 20),
+                    "url": clean(url, 300),
+                }
+            digits = "".join(ch for ch in code if ch.isdigit())
+            if not digits:
+                raise Refused("bad_value")
+            result = identity.link_identity(
+                ctx.user_key, digits, channel="telegram"
+            )
+            if not getattr(result, "ok", False):
+                raise Refused(
+                    "failed", str(getattr(result, "message", "") or "")
+                )
+            canonical = str(getattr(result, "canonical_id", "") or "")
+            if canonical:
+                try:
+                    ctx.canonical_user_id = canonical
+                except Exception:
+                    pass
+            return {"say": "profile_linked"}
+        if name == "unlink":
+            unlinked = bool(identity.unlink(ctx.user_key, channel="telegram"))
+            if not unlinked:
+                raise Refused("failed", "Профиль не был привязан.")
+            return {"say": "saved"}
+        raise Refused("stale")

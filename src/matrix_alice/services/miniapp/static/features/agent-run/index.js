@@ -34,6 +34,9 @@ export function createAgentRun({
   kit,
 }) {
   const status = createRunStatus(t);
+  let openTaskComposerRef = () => {};
+  let openTaskConfirmRef = () => {};
+
   const runPanel = createRunPanel({
     t,
     h,
@@ -42,13 +45,12 @@ export function createAgentRun({
     call,
     syncBody,
     fatalError,
+    store,
     sheets,
     kit,
     runStatusTitle: status.runStatusTitle,
+    openTaskConfirm: (...args) => openTaskConfirmRef(...args),
   });
-
-  let openTaskComposerRef = () => {};
-  let openTaskConfirmRef = () => {};
 
   const confirm = createConfirmDialog({
     t,

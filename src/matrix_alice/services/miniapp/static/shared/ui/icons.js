@@ -3,6 +3,10 @@ import { svg } from "./svg.js";
 /* Icons drawn for the Mini App. */
 const ICONS = {
   today: '<path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6 18 18M6 18l1.4-1.4M16.6 7.4 18 6"/><circle cx="12" cy="12" r="3.8"/>',
+  work: '<rect x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.500M3.500 12.500h17"/>',
+  agents: '<rect x="5" y="8" width="14" height="11" rx="4"/><path d="M12 4v4M9 13h.01M15 13h.01M9.500 16h5M8 19v2M16 19v2"/>',
+  system: '<path d="M3 12h4l2.500-6 5 12 2.500-6H21"/>',
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3.500V7M16 3.500V7M4 10h16"/>',
   plan: '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="m8.5 12 2.4 2.4 4.8-5"/>',
   weather: '<path d="M7.5 18.5h9a4 4 0 0 0 .5-7.97A5.5 5.5 0 0 0 6.3 11.6 3.5 3.5 0 0 0 7.500 18.500Z"/>',
   speaker: '<rect x="6" y="3" width="12" height="18" rx="5"/><circle cx="12" cy="14" r="3"/><path d="M10 7h4"/>',

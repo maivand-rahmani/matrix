@@ -101,10 +101,15 @@ class ExtensionService:
 
     # -- the user's switches ---------------------------------------------
 
-    def enable(self, ident: str, *, actor: str = "cli") -> str:
+    def enable(self, ident: str, *, actor: str = "cli", expected_fingerprint: str = "") -> str:
         """Enable what the manifest says now; a later change turns it off."""
         manifest, folder = self.get(ident)
-        state = {**self._state(ident), "enabled": True, "fingerprint": manifest.fingerprint()}
+        fingerprint = manifest.fingerprint()
+        if expected_fingerprint and expected_fingerprint != fingerprint:
+            raise ExtensionError(
+                "Расширение изменилось после просмотра разрешений. Покажите их заново."
+            )
+        state = {**self._state(ident), "enabled": True, "fingerprint": fingerprint}
         if manifest.mcp_command:
             # The tools are remembered so that listing them starts nothing later.
             try:

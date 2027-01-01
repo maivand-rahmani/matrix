@@ -339,7 +339,10 @@ class EndpointTests(unittest.TestCase):
         self.assertEqual([task["text"] for task in body["data"]["done"]], ["milk"])
 
     def test_every_page_builds(self):
-        for screen in ("today", "plan", "weather", "speaker", "more", "server", "memory", "settings"):
+        for screen in (
+            "today", "work", "agents", "system", "settings",
+            "plan", "weather", "speaker", "more", "server", "memory",
+        ):
             status, body = self.call(signed(), screen=screen)
             self.assertEqual((status, body["screen"]), (200, screen))
 

@@ -196,7 +196,7 @@ class PrepareValidationTests(TaskServiceCase):
         result = self.prepare(task=raw)
         self.assertEqual(
             set(result),
-            {"token", "expires_at", "task", "effort", "agent", "model", "reason"},
+            {"token", "expires_at", "task", "effort", "agent", "model", "working_dir", "reason"},
         )
         self.assertEqual(result["task"], "первая строка\n\tвторая  строка")
         self.assertEqual(result["effort"], "normal")
@@ -304,7 +304,7 @@ class PrepareValidationTests(TaskServiceCase):
     def test_catalogs_are_exact_and_filter_hidden_service_and_non_chat(self):
         result = self.service.options(OWNER)
         self.assertEqual(
-            set(result), {"available", "agents", "models"}
+            set(result), {"available", "working_dir", "agents", "models"}
         )
         self.assertTrue(result["available"])
         self.assertEqual(
@@ -430,6 +430,7 @@ class FreezeAndConfirmTests(TaskServiceCase):
                 "agent": "build",
                 "require_job": True,
                 "strict_options": True,
+                "directory": self.settings.opencode_dir,
             },
         )
         record = self.runs.inspect(preview["token"], OWNER)
@@ -478,8 +479,156 @@ class FreezeAndConfirmTests(TaskServiceCase):
                 "agent": "plan",
                 "require_job": True,
                 "strict_options": True,
+                "directory": self.settings.opencode_dir,
             },
         )
+
+    def test_working_dir_is_fixed_frozen_and_revalidated(self):
+        self.service.settings = replace(
+            self.settings, opencode_dir="/srv/work-one"
+        )
+        preview = self.prepare(task="проверь папку")
+        self.assertEqual(preview["working_dir"], "/srv/work-one")
+        self.assertEqual(
+            self.service.options(OWNER)["working_dir"], "/srv/work-one"
+        )
+        self.assertEqual(
+            self.runs.inspect(preview["token"], OWNER)["payload"]["working_dir"],
+            "/srv/work-one",
+        )
+        self.service.settings = replace(
+            self.settings, opencode_dir="/srv/work-two"
+        )
+        self.assert_run_error(
+            "confirmation_changed",
+            self.service.confirm,
+            OWNER,
+            preview["token"],
+        )
+        self.assertEqual(self.runner.starts, [])
+        self.assertEqual(
+            self.runs.inspect(preview["token"], OWNER)["state"], "failed"
+        )
+
+        fresh = self.prepare(task="проверь папку")
+        self.assertEqual(fresh["working_dir"], "/srv/work-two")
+        self.assertEqual(
+            self.service.confirm(OWNER, fresh["token"]),
+            {"run_id": 42, "reused": False},
+        )
+        self.assertEqual(
+            self.runner.starts[0]["kwargs"]["directory"], "/srv/work-two"
+        )
+
+    def test_retry_preview_is_fresh_confirmed_and_revalidates_intent(self):
+        self.service.settings = replace(
+            self.settings, opencode_dir="/srv/work-a"
+        )
+        initial = self.prepare(
+            task="повторить сборку", agent="build", model="opencode-go/model-b"
+        )
+        job_id = self.add_job(OWNER, status="failed")
+        self.runner.start_result = job_id
+        self.assertEqual(
+            self.service.confirm(OWNER, initial["token"])["run_id"], job_id
+        )
+        self.runner.start_result = 43
+
+        retry = self.service.retry_preview(OWNER, job_id)
+        self.assertEqual(retry["task"], "повторить сборку")
+        self.assertEqual(retry["agent"], "build")
+        self.assertEqual(retry["model"], "opencode-go/model-b")
+        self.assertEqual(retry["working_dir"], "/srv/work-a")
+        self.assertNotEqual(retry["token"], initial["token"])
+        self.assertEqual(
+            set(retry),
+            {
+                "token",
+                "expires_at",
+                "task",
+                "effort",
+                "agent",
+                "model",
+                "working_dir",
+                "reason",
+            },
+        )
+        self.assertEqual(
+            self.runs.inspect(retry["token"], OWNER)["state"], "pending"
+        )
+        self.assertEqual(len(self.runner.starts), 1)
+        self.assertEqual(
+            self.service.confirm(OWNER, retry["token"]),
+            {"run_id": 43, "reused": False},
+        )
+        self.assertEqual(len(self.runner.starts), 2)
+
+        self.assert_run_error(
+            "not_found",
+            self.service.retry_preview,
+            OTHER,
+            job_id,
+        )
+        self.service.settings = replace(
+            self.settings, opencode_dir="/srv/work-b"
+        )
+        auto_initial = self.prepare(task="авто")
+        auto_job = self.add_job(OWNER, status="done")
+        self.runner.start_result = auto_job
+        self.service.confirm(OWNER, auto_initial["token"])
+        self.service.settings = replace(
+            self.settings,
+            opencode_dir="/srv/work-c",
+            agent_model_standard="model-b",
+            agent_variant_standard="",
+        )
+        self.runner.default_value = None
+        auto_retry = self.service.retry_preview(OWNER, auto_job)
+        self.assertEqual(auto_retry["model"], "opencode-go/model-b")
+        self.assertEqual(auto_retry["working_dir"], "/srv/work-c")
+
+        self.client.agents = [
+            agent for agent in self.client.agents if agent["id"] != "build"
+        ]
+        self.assert_run_error(
+            "invalid_agent",
+            self.service.retry_preview,
+            OWNER,
+            job_id,
+        )
+
+        legacy_job = self.add_job(OWNER, status="failed")
+        self.assert_run_error(
+            "not_retryable",
+            self.service.retry_preview,
+            OWNER,
+            legacy_job,
+        )
+        running_initial = self.prepare(task="ещё идёт")
+        running_job = self.add_job(OWNER, status="running")
+        self.runner.start_result = running_job
+        self.service.confirm(OWNER, running_initial["token"])
+        self.assert_run_error(
+            "not_retryable",
+            self.service.retry_preview,
+            OWNER,
+            running_job,
+        )
+
+    def test_get_reports_retryable_only_for_owner_terminal_run_record(self):
+        preview = self.prepare(task="retryable")
+        job_id = self.add_job(OWNER, status="failed")
+        self.runner.start_result = job_id
+        self.service.confirm(OWNER, preview["token"])
+        self.assertTrue(self.service.get(OWNER, job_id)["retryable"])
+
+        running_job = self.add_job(OWNER, status="running")
+        legacy = self.add_job(OWNER, status="done")
+        self.assertFalse(self.service.get(OWNER, running_job)["retryable"])
+        self.assertFalse(self.service.get(OWNER, legacy)["retryable"])
+
+        self.runs.find_by_job = lambda owner, ident: None
+        self.assertFalse(self.service.get(OWNER, job_id)["retryable"])
 
     def test_reason_is_deterministic_for_normalized_text(self):
         safe = self.prepare(task="  проверь диск  ")
@@ -972,6 +1121,9 @@ class InspectionAndCancelTests(TaskServiceCase):
                 "error",
                 "can_cancel",
                 "cancel_requested",
+                "result_truncated",
+                "error_truncated",
+                "retryable",
             },
         )
         self.assertEqual(result["id"], own)
@@ -980,6 +1132,9 @@ class InspectionAndCancelTests(TaskServiceCase):
         self.assertEqual(result["error"], "")
         self.assertFalse(result["can_cancel"])
         self.assertFalse(result["cancel_requested"])
+        self.assertFalse(result["result_truncated"])
+        self.assertFalse(result["error_truncated"])
+        self.assertFalse(result["retryable"])
         self.assert_run_error("not_found", self.service.get, OWNER, other)
         self.assertEqual(self.service.get(OTHER, other)["id"], other)
         for bad in (True, False, 0, -1, "1", 1.0, None):
@@ -1132,6 +1287,8 @@ class InspectionAndCancelTests(TaskServiceCase):
         result = self.service.get(OWNER, job_id)
         self.assertLessEqual(len(result["result"]), 6000)
         self.assertEqual(len(result["result"]), 6000)
+        self.assertTrue(result["result_truncated"])
+        self.assertFalse(result["error_truncated"])
         self.assertIn("\n", result["result"])
         self.assertTrue(result["result"].startswith("первая строка\n"))
         self.assertIn("Authorization: Bearer [REDACTED]", result["result"])
@@ -1249,7 +1406,7 @@ class FailClosedTests(TaskServiceCase):
         empty = MiniAppTaskService(None, None, None, None, None)
         self.assertEqual(
             empty.options(OWNER),
-            {"available": False, "agents": [], "models": []},
+            {"available": False, "working_dir": "", "agents": [], "models": []},
         )
         self.assert_run_error("unavailable", empty.prepare, OWNER, {"task": "x"})
         self.assert_run_error("unavailable", empty.confirm, OWNER, "token")
@@ -1271,7 +1428,7 @@ class FailClosedTests(TaskServiceCase):
             with self.subTest(index=index):
                 self.assertEqual(
                     service.options(OWNER),
-                    {"available": False, "agents": [], "models": []},
+                    {"available": False, "working_dir": "", "agents": [], "models": []},
                 )
                 self.assert_run_error(
                     "unavailable",
@@ -1306,7 +1463,7 @@ class FailClosedTests(TaskServiceCase):
         )
         self.assertEqual(
             broken.options(OWNER),
-            {"available": False, "agents": [], "models": []},
+            {"available": False, "working_dir": "", "agents": [], "models": []},
         )
         self.assert_run_error(
             "unavailable",

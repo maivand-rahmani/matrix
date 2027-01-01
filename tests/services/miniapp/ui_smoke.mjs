@@ -350,6 +350,12 @@ function setSelect(prefix, value) {
   select.value = value;
   select.dispatch("change");
 }
+function setPageSelect(prefix, value) {
+  const select = view().querySelectorAll("select").find((s) => s.id.startsWith(prefix));
+  assert(select, "page select " + prefix + " present");
+  select.value = value;
+  select.dispatch("change");
+}
 function fillTask(text) {
   const ta = sheetEl().querySelector("textarea");
   assert(ta, "task textarea present");
@@ -379,11 +385,11 @@ const MODELS = [
   { key: "acme/fast", name: "Acme Fast", variants: [] },
   { key: "acme/think", name: "Acme Think", variants: ["fast", "max"] },
 ];
-const optionsResponse = () => ({ ok: true, available: true, agents: clone(AGENTS), models: clone(MODELS) });
+const optionsResponse = () => ({ ok: true, available: true, working_dir: "/srv/work", agents: clone(AGENTS), models: clone(MODELS) });
 function previewResponse(overrides) {
   return Object.assign({
     ok: true, token: "tok", expires_at: 9999999999, task: "Task text",
-    effort: "normal", agent: "", model: "", reason: "",
+    effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "",
   }, overrides || {});
 }
 function confirmSuccess(id, reused) {
@@ -391,7 +397,9 @@ function confirmSuccess(id, reused) {
 }
 function runGetBody(id, status, extra) {
   return Object.assign({
-    ok: true, id, status, result: "", error: "", can_cancel: false, cancel_requested: false,
+    ok: true, id, status, result: "", error: "",
+    result_truncated: false, error_truncated: false, retryable: false,
+    can_cancel: false, cancel_requested: false,
   }, extra || {});
 }
 
@@ -404,6 +412,11 @@ async function openComposer() {
   const sheet = sheetEl();
   assert(sheet && sheet.querySelector("textarea"), "composer sheet open");
   assert(selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "composer catalog rendered");
+  const workDir = sheet.querySelector(".agent-path");
+  assert(workDir && workDir.textContent === "/srv/work", "composer shows working directory");
+  assert(sheet.textContent.includes(T.t("agent_working_dir_hint")), "composer working directory hint shown");
+  assert(!sheet.querySelectorAll("input").some((el) => el.value === "/srv/work"), "working directory is not an input");
+  assert(!sheet.querySelectorAll("select").some((el) => el.value === "/srv/work"), "working directory is not selectable");
   return sheet;
 }
 async function closeComposerWithButton() {
@@ -433,8 +446,8 @@ assert(T.parseModelKey("") && T.parseModelKey("").base === "" && T.parseModelKey
 assert(T.parseModelKey("acme/think").base === "acme/think" && T.parseModelKey("acme/think").variant === "", "base model key parses");
 assert(T.parseModelKey("acme/think/max").base === "acme/think" && T.parseModelKey("acme/think/max").variant === "max", "variant model key parses");
 assert(T.parseModelKey("acme/think/max/extra") === null && T.parseModelKey("acme//max") === null, "malformed model keys rejected");
-assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "normal", agent: "", model: "", reason: "" }), "valid flat preview accepted");
-assert(T.validPreview({ token: "t", expires_at: "1", task: "x", effort: "normal", agent: "", model: "", reason: "" }) === null, "string expires_at rejected");
+assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "" }), "valid flat preview accepted");
+assert(T.validPreview({ token: "t", expires_at: "1", task: "x", effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "" }) === null, "string expires_at rejected");
 
 /* ---------- 1. options loading, error, retry; dialog semantics ---------- */
 let releaseOptions;
@@ -526,6 +539,7 @@ assert(facts[T.t("agent_agent")].text.includes("Builder") && facts[T.t("agent_ag
 assert(facts[T.t("agent_model")].text.includes("Acme Think") && facts[T.t("agent_model")].text.includes("acme/think"), "friendly and canonical model shown");
 assert(facts[T.t("agent_variant")] && facts[T.t("agent_variant")].text === "max", "returned variant shown");
 assert(facts[T.t("agent_model")].node.querySelector("code.agent-id").textContent === "acme/think", "canonical base model shown without variant");
+assert(facts[T.t("agent_working_dir")] && facts[T.t("agent_working_dir")].text === "/srv/work", "server working directory shown on confirmation");
 
 /* Confirmation timeout: ambiguous, same token, no auto prepare. */
 enqueue("run.confirm", new Error("network timeout"));
@@ -591,6 +605,9 @@ const malformed = [
   ["malformed model key", (p) => { p.model = "acme/think/max/extra"; }],
   ["missing reason", (p) => { delete p.reason; }],
   ["reason wrong type", (p) => { p.reason = null; }],
+  ["missing working_dir", (p) => { delete p.working_dir; }],
+  ["blank working_dir", (p) => { p.working_dir = "   "; }],
+  ["working_dir wrong type", (p) => { p.working_dir = ["/srv/work"]; }],
 ];
 for (const [label, mutate] of malformed) {
   const response = previewResponse({ token: "tok-bad", task: "Draft task", effort: "deep", agent: "build", model: "acme/think/max" });
@@ -1017,6 +1034,802 @@ assert(planText.includes("Call mom") && planText.includes(T.t("today")), "plan r
 T.store.segment = "goals";
 planText = renderPage("plan", planData);
 assert(planText.includes("Ship app") && planText.includes("Deploy") && planText.includes("Which server?"), "plan goals tab renders");
+
+
+/* ---------- 9. navigation model, Work defaults, working directory fail-closed ---------- */
+const { PAGES, TABS, PARENTS } = await import(new URL("../../../src/matrix_alice/services/miniapp/static/app/state.js", import.meta.url));
+assert(sameJson(TABS, ["today", "work", "agents", "system", "settings"]), "five top-level tabs");
+for (const name of ["today", "work", "agents", "system", "settings", "plan", "weather", "speaker", "more", "server", "memory"]) {
+  assert(PAGES.includes(name), "page registered: " + name);
+}
+assert(PARENTS.plan === "work" && PARENTS.weather === "today" && PARENTS.speaker === "system"
+  && PARENTS.server === "system" && PARENTS.memory === "settings" && PARENTS.more === "settings", "legacy parents map to tabs");
+
+function mountScreen(screen, data, segment) {
+  screenData = clone(data);
+  T.store.problem = "";
+  T.store.screen = screen;
+  if (segment !== undefined) T.store.segment = segment;
+  T.store.cache[screen] = { data: clone(data), json: JSON.stringify(data) };
+  T.draw("");
+}
+const emptyWork = {
+  tasks: [], done: [], reminders: [], goals: null,
+  work: { sessions: [], running: [], failed: [], done: [], unresolved: [] },
+  working_dir: "/srv/work",
+};
+mountScreen("work", emptyWork, "bogus");
+assert(T.store.segment === "work", "Work defaults to its work segment");
+const workEmptyText = textOf(view());
+assert(workEmptyText.includes(T.t("agent_working_dir")) && workEmptyText.includes("/srv/work"), "Work shows the server working directory");
+assert(pageButton("New agent task"), "Work launcher button present");
+const tabButtons = allEls(doc.getElementById("tabs")).filter((el) => el.tagName === "BUTTON");
+assert(tabButtons.map((b) => b.dataset.tab).join(",") === "today,work,agents,system,settings", "tab bar renders five tabs");
+assert(tabButtons.find((b) => b.dataset.tab === "work").getAttribute("aria-current") === "page", "Work tab marked current");
+
+await openComposer();
+await closeComposerWithButton();
+enqueue("run.options", Object.assign(optionsResponse(), { working_dir: "" }));
+pageButton("New agent task").click();
+await tick(30);
+assert(sheetText().includes(T.t("agent_unavailable")), "missing working_dir fails closed in composer");
+assert(layerButton("Review").disabled, "review disabled when orking_dir missing");
+await closeComposerWithButton();
+/* also reject a non-string working_dir */
+enqueue("run.options", Object.assign(optionsResponse(), { working_dir: 42 }));
+pageButton("New agent task").click();
+await tick(30);
+assert(sheetText().includes(T.t("agent_options_error")) || sheetText().includes(T.t("agent_unavailable")), "malformed working_dir rejected");
+await closeComposerWithButton();
+
+/* ---------- 10. Work tabs, richer goals and Today notes/calendar ---------- */
+const goalFixture = {
+  id: 31, title: "Ship app", about: "Release plan", status: "active", priority: 1,
+  deadline: "2027-02-01", autonomy: "assist", criteria: ["Tests pass", "Docs updated"],
+  summary: "", done: 1, total: 2,
+  steps: [{ title: "Write code", status: "done" }, { title: "Deploy", status: "pending" }],
+  journal: [{ kind: "note", text: "Started", ts: 1 }],
+};
+const workFixture = {
+  tasks: [{ id: 11, text: "Plan task" }],
+  done: [{ id: 12, text: "Done task" }],
+  reminders: [{ id: 21, text: "Call mom", when: "Today 20:00", group: "today", repeat: false, agent: false }],
+  goals: {
+    items: [clone(goalFixture)],
+    approvals: [{ id: 41, goal: "Ship app", title: "Deploy", what: "Run deploy", destructive: false }],
+    questions: [{ id: 51, goal: "Ship app", question: "Which server?" }],
+  },
+  work: { sessions: [], running: [], failed: [], done: [], unresolved: [] },
+  working_dir: "/srv/work",
+};
+mountScreen("work", workFixture, "tasks");
+assert(textOf(view()).includes("Plan task") && textOf(view()).includes("Done task"), "Work tasks tab renders");
+assert(doc.getElementById("fab").hidden === false, "Work tasks shows add FAB");
+mountScreen("work", workFixture, "reminders");
+assert(textOf(view()).includes("Call mom") && textOf(view()).includes(T.t("today")), "Work reminders tab renders");
+mountScreen("work", workFixture, "goals");
+let workGoalsText = textOf(view());
+assert(workGoalsText.includes("Ship app") && workGoalsText.includes("Deploy") && workGoalsText.includes("Which server?"), "Work goals tab renders");
+assert(workGoalsText.includes(T.t("goal_priority_1")) && workGoalsText.includes(T.t("autonomy_assist")), "goal priority and autonomy visible in list");
+assert(workGoalsText.includes(T.t("goal_criteria_n", { n: 2 })), "goal criteria count visible");
+
+const goalCard = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("block") && el.textContent.includes("Ship app"));
+assert(goalCard, "goal card selectable");
+goalCard.click();
+await tick(20);
+assert(!!sheetEl() && sheetText().includes("Ship app"), "goal sheet opens");
+assert(sheetText().includes("Release plan") && sheetText().includes("Tests pass") && sheetText().includes("Docs updated"), "goal description and criteria shown");
+assert(sheetText().includes(T.t("goal_journal")) && sheetText().includes("note: Started"), "goal journal shown");
+assert(sheetText().includes("2027-02-01") && sheetText().includes(T.t("goal_priority_1")) && sheetText().includes(T.t("autonomy_assist")), "goal deadline/priority/autonomy shown");
+layerButton(T.t("edit")).click();
+await tick(20);
+assert(sheetText().includes(T.t("goal_edit_title")), "goal edit sheet opens");
+const goalInputs = sheetEl().querySelectorAll("input");
+const goalTitleInput = goalInputs.find((i) => i.type === "text");
+const goalDateInput = goalInputs.find((i) => i.type === "date");
+assert(goalTitleInput && goalTitleInput.value === "Ship app", "goal edit prefilled title");
+assert(goalDateInput && goalDateInput.value === "2027-02-01", "goal edit prefilled deadline");
+const goalTextareas = sheetEl().querySelectorAll("textarea");
+assert(goalTextareas[0].value === "Release plan", "goal edit prefilled description");
+assert(goalTextareas[1].value === "Tests pass\nDocs updated", "goal edit prefilled criteria");
+goalTitleInput.value = "Ship app v2";
+goalDateInput.value = "2027-03-01";
+goalTextareas[0].value = "Updated plan";
+goalTextareas[1].value = "Tests pass\nDocs updated\nNew check";
+setSelect("goal-edit-priority", "3");
+setSelect("goal-edit-autonomy", "act");
+enqueue("goal.update", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("goal.update").args, {
+  id: 31, title: "Ship app v2", description: "Updated plan",
+  criteria: ["Tests pass", "Docs updated", "New check"],
+  priority: 3, autonomy: "act", deadline: "2027-03-01",
+}), "goal.update sends richer fields");
+assert(countReq("goal.update") === 1, "goal edit submitted once");
+
+const emptyGoalsFixture = clone(workFixture);
+emptyGoalsFixture.goals = { items: [], approvals: [], questions: [] };
+mountScreen("work", emptyGoalsFixture, "goals");
+pageButton(T.t("add_goal")).click();
+await tick(20);
+assert(!!sheetEl() && sheetText().includes(T.t("add_goal")), "goal add sheet opens");
+const addGoalInputs = sheetEl().querySelectorAll("input");
+const addGoalText = addGoalInputs.find((i) => i.type === "text");
+const addGoalDate = addGoalInputs.find((i) => i.type === "date");
+const addGoalAreas = sheetEl().querySelectorAll("textarea");
+addGoalText.value = "New goal";
+addGoalAreas[0].value = "Desc";
+addGoalAreas[1].value = "C1\nC2";
+setSelect("goal-add-priority", "1");
+addGoalDate.value = "2027-04-01";
+enqueue("goal.add", { ok: true, say: "goal_added" });
+layerButton(T.t("add")).click();
+await tick(30);
+assert(sameJson(lastReq("goal.add").args, {
+  text: "New goal", description: "Desc", criteria: "C1\nC2", priority: 1, deadline: "2027-04-01",
+}), "goal.add sends richer fields");
+await tick(250);
+
+const todayExtras = {
+  hour: 9, date: "Friday", city: "Moscow", weather: weatherFixture,
+  attention: [], tasks: [], open: 0, done: 0, timeline: [], calendar_failed: false,
+  notes: {
+    available: true,
+    items: [
+      { id: 1, text: "First\nline", created_at: 1 },
+      { id: 2, text: "Second note", created_at: 2 },
+    ],
+  },
+  calendar: {
+    available: true,
+    events: [
+      { id: 7, title: "Team sync", when: "01.01 15:00", group: "today", start_at: 1 },
+      { id: 8, title: "Dentist", when: "02.01 10:00", group: "tomorrow", start_at: 2 },
+    ],
+  },
+};
+mountScreen("today", todayExtras);
+const todayExtrasText = textOf(view());
+assert(todayExtrasText.includes("First\nline") && todayExtrasText.includes("Second note"), "Today notes render");
+assert(todayExtrasText.includes("Team sync") && todayExtrasText.includes("Dentist") && todayExtrasText.includes(T.t("today")) && todayExtrasText.includes(T.t("tomorrow")), "Today calendar events render by group");
+assert(pageButton(T.t("new_note")) && pageButton(T.t("add_event")), "Today note and event buttons present");
+
+pageButton(T.t("new_note")).click();
+await tick(20);
+assert(sheetText().includes(T.t("note_new_title")), "note add sheet opens");
+const noteArea = sheetEl().querySelector("textarea");
+noteArea.value = "  Fresh note  ";
+enqueue("note.add", { ok: true, say: "added", id: 9 });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("note.add").args, { text: "Fresh note" }), "note.add sends trimmed text");
+await tick(250);
+
+const firstNote = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("note-row") && el.textContent.includes("First"));
+assert(firstNote, "note row selectable");
+firstNote.click();
+await tick(20);
+assert(sheetText().includes(T.t("note_edit_title")), "note edit sheet opens");
+assert(sheetEl().querySelector("textarea").value === "First\nline", "note edit keeps line breaks");
+sheetEl().querySelector("textarea").value = "Changed note";
+enqueue("note.edit", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("note.edit").args, { id: 1, text: "Changed note" }), "note.edit sends id and text");
+await tick(250);
+
+const firstNoteAgain = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("note-row") && el.textContent.includes("First"));
+firstNoteAgain.click();
+await tick(20);
+layerButton(T.t("remove")).click();
+await tick(5);
+assert(sheetText().includes(T.t("sure_note")), "note delete asks confirmation");
+enqueue("note.delete", { ok: true, say: "saved" });
+layerButton(T.t("remove")).click();
+await tick(30);
+assert(sameJson(lastReq("note.delete").args, { id: 1 }), "note.delete sends id after confirmation");
+await tick(250);
+
+pageButton(T.t("add_event")).click();
+await tick(20);
+assert(sheetText().includes(T.t("event_new_title")), "event add sheet opens");
+sheetEl().querySelector("input").value = "tomorrow at 15:00 team meeting";
+enqueue("calendar.add", { ok: true, say: "added", id: 9 });
+layerButton(T.t("add")).click();
+await tick(30);
+assert(sameJson(lastReq("calendar.add").args, { text: "tomorrow at 15:00 team meeting" }), "calendar.add sends phrase");
+await tick(250);
+
+const eventRow = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("row") && el.textContent.includes("Team sync"));
+assert(eventRow, "calendar event selectable");
+eventRow.click();
+await tick(20);
+assert(sheetText().includes("Team sync"), "event sheet opens");
+layerButton(T.t("remove")).click();
+await tick(5);
+assert(sheetText().includes(T.t("sure_event")), "event delete asks confirmation");
+enqueue("calendar.delete", { ok: true, say: "saved" });
+layerButton(T.t("remove")).click();
+await tick(30);
+assert(sameJson(lastReq("calendar.delete").args, { id: 7 }), "calendar.delete sends id after confirmation");
+await tick(250);
+
+/* ---------- 11. Settings: effective settings, notifications, preferences, profile ---------- */
+const settingsFixture = {
+  voice: { value: "auto", options: ["off", "auto", "on"] },
+  style: { value: "normal", options: ["short", "normal", "detailed"] },
+  city: "Moscow", weather: true, keyboard: false,
+  settings: {
+    available: true, surface: "telegram_text", scope: "chat", scopes: ["chat", "channel", "user"],
+    chat_scope: "100", busy: false, has_session: false, effect: "next_use",
+    items: [
+      { key: "agent", value: "builder", global: "", source: "chat:100", scopes: { chat: "builder", channel: "", user: "" }, own: "builder", inherited: false },
+      { key: "agent_model", value: "", global: "acme/fast", source: "global", scopes: { chat: "", channel: "", user: "" }, own: "", inherited: true },
+    ],
+  },
+  notifications: { available: true, enabled: true, quiet_start: "23:00", quiet_end: "07:00", muted_until: "" },
+  preferences: {
+    available: true, response_style: "normal", avoid_tech: false, prefer_telegram: false, quiet: false,
+    quiet_start: "", quiet_end: "", timezone: "Europe/Moscow",
+  },
+  profile: {
+    user_id: "tg:100", canonical_id: "tg:100", chat_id: "100", role: "owner",
+    surface: "telegram_text", timezone: "Europe/Moscow", linked: false,
+    channels: ["telegram"], identity_available: true, description: "Owner profile",
+  },
+  integrations: [
+    { id: "opencode", ready: true }, { id: "telegram", ready: true }, { id: "weather", ready: false },
+  ],
+};
+mountScreen("settings", settingsFixture);
+const settingsExtrasText = textOf(view());
+assert(settingsExtrasText.includes(T.t("effective_settings")) && settingsExtrasText.includes("builder"), "Settings effective settings render");
+assert(settingsExtrasText.includes(T.t("settings_source_line", { source: "chat:100" })) && settingsExtrasText.includes(T.t("settings_source_line", { source: "global" })), "Settings show setting source");
+assert(settingsExtrasText.includes(T.t("own_pill")) && settingsExtrasText.includes(T.t("inherit_pill")), "Settings show own and inherited pills");
+assert(settingsExtrasText.includes(T.t("notifications")) && settingsExtrasText.includes("23:00–07:00"), "Settings notifications render");
+assert(settingsExtrasText.includes(T.t("preferences")) && settingsExtrasText.includes(T.t("pref_avoid_tech")) && settingsExtrasText.includes("Europe/Moscow"), "Settings preferences render");
+assert(settingsExtrasText.includes("tg:100") && settingsExtrasText.includes(T.t("profile_not_linked")) && settingsExtrasText.includes("Owner profile"), "Settings profile renders");
+assert(settingsExtrasText.includes(T.t("int_opencode")) && settingsExtrasText.includes(T.t("integration_ready")) && settingsExtrasText.includes(T.t("integration_off")), "Settings integrations render");
+
+const notifySwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("notifications_enabled"));
+assert(notifySwitch && notifySwitch.getAttribute("aria-checked") === "true", "notification switch shown on");
+enqueue("notify.set", { ok: true, say: "saved" });
+notifySwitch.click();
+await tick(30);
+assert(sameJson(lastReq("notify.set").args, { enabled: false }), "notify.set toggles notifications");
+
+let changeButtons = allEls(view()).filter((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("change"));
+assert(changeButtons.length === 3, "notifications, preferences and timezone change buttons present");
+changeButtons[0].click();
+await tick(20);
+assert(sheetText().includes(T.t("quiet_hours")) && sheetText().includes(T.t("quiet_hours_hint")), "notification quiet sheet opens");
+let quietInputs = sheetEl().querySelectorAll("input");
+quietInputs[0].value = "25:00";
+quietInputs[1].value = "08:00";
+const quietBefore = countReq("notify.quiet");
+layerButton(T.t("save")).click();
+await tick(20);
+assert(countReq("notify.quiet") === quietBefore, "invalid quiet hours are not sent");
+assert(!!sheetEl(), "invalid quiet sheet stays open");
+quietInputs[0].value = "22:00";
+quietInputs[1].value = "06:30";
+enqueue("notify.quiet", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("notify.quiet").args, { start: "22:00", end: "06:30" }), "notify.quiet sends valid hours");
+
+const avoidSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("pref_avoid_tech"));
+assert(avoidSwitch && avoidSwitch.getAttribute("aria-checked") === "false", "avoid_tech switch shown off");
+enqueue("pref.set", { ok: true, say: "saved" });
+avoidSwitch.click();
+await tick(30);
+assert(sameJson(lastReq("pref.set").args, { key: "avoid_tech", value: true }), "pref.set toggles avoid_tech");
+
+const prefsCard = allEls(view()).find((el) => el.tagName === "SECTION" && el.textContent.includes(T.t("preferences")) && el.textContent.includes(T.t("pref_response_style")));
+assert(prefsCard, "preferences card present");
+const detailedBtn = allEls(prefsCard).find((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "tab" && el.textContent.trim() === T.t("style_detailed"));
+assert(detailedBtn, "preference response style tab present");
+enqueue("pref.set", { ok: true, say: "saved" });
+detailedBtn.click();
+await tick(180);
+assert(sameJson(lastReq("pref.set").args, { key: "response_style", value: "detailed" }), "pref.set changes response_style");
+
+changeButtons = allEls(view()).filter((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("change"));
+changeButtons[1].click();
+await tick(20);
+quietInputs = sheetEl().querySelectorAll("input");
+quietInputs[0].value = "21:00";
+quietInputs[1].value = "05:00";
+enqueue("pref.set", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("pref.set").args, { key: "quiet_hours", start: "21:00", end: "05:00" }), "pref.set quiet hours sends key and hours");
+
+changeButtons = allEls(view()).filter((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("change"));
+changeButtons[2].click();
+await tick(20);
+assert(sheetText().includes(T.t("pref_timezone")) && sheetText().includes(T.t("timezone_hint")), "timezone sheet opens");
+sheetEl().querySelector("input").value = "Europe/Berlin";
+enqueue("pref.set", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("pref.set").args, { key: "timezone", value: "Europe/Berlin" }), "pref.set timezone sends canonical value");
+
+const linkBtn = pageButton(T.t("profile_link"));
+assert(linkBtn, "profile link button present");
+enqueue("profile.link", { ok: true, code: "654321", url: "https://t.me/testbot?start=link_654321" });
+linkBtn.click();
+await tick(30);
+assert(sameJson(lastReq("profile.link").args, {}), "profile.link without code requests pairing code");
+assert(sheetText().includes(T.t("profile_link_title")) && sheetText().includes("654321") && sheetText().includes("https://t.me/testbot?start=link_654321"), "profile link sheet shows code and url");
+const codeInput = sheetEl().querySelector("input");
+assert(codeInput && codeInput.getAttribute("placeholder") === T.t("profile_code_ph"), "profile code input present");
+codeInput.value = "123456";
+enqueue("profile.link", { ok: true, say: "profile_linked" });
+layerButton(T.t("profile_link_action")).click();
+await tick(30);
+assert(sameJson(lastReq("profile.link").args, { code: "123456" }), "profile.link sends entered code");
+assert(!sheetEl(), "profile link sheet closes on success");
+
+const linkedFixture = clone(settingsFixture);
+linkedFixture.profile = Object.assign({}, settingsFixture.profile, {
+  linked: true, canonical_id: "ya:42", channels: ["yandex", "telegram"],
+});
+mountScreen("settings", linkedFixture);
+const linkedText = textOf(view());
+assert(linkedText.includes(T.t("profile_linked_state")) && linkedText.includes("ya:42") && linkedText.includes("yandex, telegram"), "linked profile renders channels");
+enqueue("profile.unlink", { ok: true, say: "saved" });
+pageButton(T.t("profile_unlink")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_unlink")), "profile unlink asks confirmation");
+layerButton(T.t("profile_unlink")).click();
+await tick(30);
+assert(sameJson(lastReq("profile.unlink").args, {}), "profile.unlink runs after confirmation");
+await tick(250);
+
+const offProfile = clone(settingsFixture);
+offProfile.profile = Object.assign({}, settingsFixture.profile, { identity_available: false });
+mountScreen("settings", offProfile);
+assert(textOf(view()).includes(T.t("profile_identity_off")) && !pageButton(T.t("profile_link")), "identity off explains profile linking unavailable");
+const offExtras = clone(settingsFixture);
+offExtras.settings = { available: false, items: [], scopes: [], effect: "next_use" };
+offExtras.notifications = { available: false, enabled: true, quiet_start: "", quiet_end: "", muted_until: "" };
+offExtras.preferences = { available: false };
+mountScreen("settings", offExtras);
+const offExtrasText = textOf(view());
+assert(offExtrasText.includes(T.t("notifications_off")) && offExtrasText.includes(T.t("preferences_off")), "disabled settings sections explain unavailability");
+assert(!offExtrasText.includes(T.t("effective_settings")), "unavailable effective settings omitted");
+
+/* ---------- 12. Agents: catalog, settings, roles, providers, autonomy ---------- */
+const agentsFixture = {
+  available: true, management: true,
+  opencode: {
+    available: true, agents_error: false, models_error: false,
+    agents: [{ id: "builder", name: "Builder", description: "Builds things" }],
+    models: [{ key: "acme/fast", name: "Acme Fast", provider: "acme", variants: ["max"] }],
+  },
+  settings: {
+    available: true, surface: "telegram_text", scope: "chat", scopes: ["chat", "channel", "user"],
+    chat_scope: "100", busy: false, has_session: false, effect: "after_current",
+    items: [
+      { key: "agent", value: "builder", global: "", source: "chat:100", scopes: { chat: "builder", channel: "", user: "" }, own: "builder", inherited: false },
+      { key: "agent_model", value: "", global: "acme/fast", source: "global", scopes: { chat: "", channel: "", user: "" }, own: "", inherited: true },
+    ],
+  },
+  roles: [{
+    role: "dialogue", title_ru: "Диалог", title_en: "Dialogue", model: "acme/fast", effort: "high",
+    fallback: ["acme/backup"], ready: true, own: { model: "acme/fast", effort: "high", max_tokens: 8000 },
+  }],
+  providers: [{ id: "acme", kind: "api", billing: "subscription", enabled: true, ready: true, has_key: true, models: 3 }],
+  paid_fallback: true,
+  autonomy: { level: "assist", levels: ["off", "observe", "assist", "act"], available: true },
+  limits: [{ name: "steps_day", value: 20, default: 10, changed: true }],
+  executor: "opencode", executor_options: ["opencode", "node:laptop", "ext:demo"],
+};
+mountScreen("agents", agentsFixture);
+const agentsText = textOf(view());
+assert(agentsText.includes(T.t("agents_opencode")) && agentsText.includes("Builder") && agentsText.includes("Builds things"), "Agents OpenCode agents render");
+assert(agentsText.includes("Acme Fast") && agentsText.includes("acme/fast") && agentsText.includes(T.t("agents_variants", { list: "max" })), "Agents OpenCode models render");
+assert(agentsText.includes(T.t("agents_effect_after_current")), "Agents show settings effect timing");
+assert(agentsText.includes(T.t("agents_source_line", { source: "chat:100", global: T.t("setting_empty") })), "Agents show setting source and global default");
+assert(agentsText.includes(T.t("own_pill")) && agentsText.includes(T.t("inherit_pill")), "Agents show scope inheritance");
+assert(agentsText.includes(T.t("agents_scopes_line", { chat: "builder", channel: "—", user: "—" })), "Agents show scope values");
+assert(agentsText.includes("Dialogue") && agentsText.includes(T.t("agents_ready")) && agentsText.includes("acme/backup"), "Agents matrix roles render");
+assert(agentsText.includes(T.t("agents_provider_line", { kind: "api", models: 3, billing: T.t("billing_subscription") })) && agentsText.includes(T.t("agents_key_set")), "Agents provider row renders");
+assert(agentsText.includes(T.t("agents_paid")) && agentsText.includes(T.t("agents_autonomy")), "Agents paid fallback and autonomy render");
+assert(agentsText.includes(T.t("limit_steps_day")) && agentsText.includes(T.t("agents_changed")) && agentsText.includes("20"), "Agents limits render");
+assert(agentsText.includes(T.t("agents_executor")), "Agents executor renders");
+
+// setting edit with scope change
+let agentSettingRow = allEls(view()).find((el) => el.className.split(/\s+/).includes("info-row") && el.textContent.includes(T.t("setting_agent")) && el.textContent.includes("builder"));
+assert(agentSettingRow, "agent setting row present");
+allEls(agentSettingRow).find((el) => el.tagName === "BUTTON").click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_agent") })), "agent setting sheet opens");
+assert(sheetText().includes(T.t("agents_source_line", { source: "chat:100", global: T.t("setting_empty") })), "agent setting sheet shows source");
+const scopeSelect = selectByPrefix("agent-setting-scope-");
+assert(scopeSelect && scopeSelect.value === "chat", "agent setting defaults to chat scope");
+setSelect("agent-setting-scope-", "channel");
+const settingValueInput = sheetEl().querySelector("input");
+assert(settingValueInput.value === "", "scope change loads that scope value");
+settingValueInput.value = "planner";
+enqueue("agents.set", { ok: true, say: "saved", applied: false, deferred: false, rotated: false });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.set").args, { key: "agent", value: "planner", scope: "channel" }), "agents.set sends key/value/scope");
+await tick(250);
+
+agentSettingRow = allEls(view()).find((el) => el.className.split(/\s+/).includes("info-row") && el.textContent.includes(T.t("setting_agent")) && el.textContent.includes("builder"));
+allEls(agentSettingRow).find((el) => el.tagName === "BUTTON").click();
+await tick(20);
+enqueue("agents.reset", { ok: true, say: "saved" });
+layerButton(T.t("reset")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_setting_reset")), "setting reset asks confirmation");
+layerButton(T.t("reset")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.reset").args, { key: "agent", scope: "chat" }), "agents.reset sends key and scope");
+await tick(250);
+
+// role edit and reset
+const roleCard = allEls(view()).find((el) => el.tagName === "SECTION" && el.className.split(/\s+/).includes("card") && el.textContent.includes("Dialogue"));
+assert(roleCard, "role card present");
+allEls(roleCard).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("edit")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_role_title", { name: "Dialogue" })), "role sheet opens");
+assert(sheetText().includes(T.t("agents_effective_line", { model: "acme/fast", effort: "high", fallback: "acme/backup" })), "role sheet shows effective values");
+const roleInputs = sheetEl().querySelectorAll("input");
+const roleTextInputs = roleInputs.filter((i) => i.type === "text");
+const roleModelInput = roleTextInputs[0];
+const roleFallbackInput = roleTextInputs[1];
+const roleTokensInput = roleInputs.find((i) => i.type === "number");
+roleModelInput.value = "acme/other";
+roleFallbackInput.value = "acme/x, acme/y";
+roleTokensInput.value = "5000";
+setSelect("role-effort-dialogue", "xhigh");
+enqueue("matrix.role.set", { ok: true, say: "saved", ready: true });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("matrix.role.set").args, {
+  role: "dialogue", effort: "xhigh", fallback: "acme/x, acme/y", model: "acme/other", max_tokens: 5000,
+}), "matrix.role.set sends role fields");
+await tick(250);
+
+const roleCardAgain = allEls(view()).find((el) => el.tagName === "SECTION" && el.className.split(/\s+/).includes("card") && el.textContent.includes("Dialogue"));
+allEls(roleCardAgain).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("reset")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_role_reset")), "role reset asks confirmation");
+enqueue("matrix.role.reset", { ok: true, say: "saved" });
+layerButton(T.t("reset")).click();
+await tick(30);
+assert(sameJson(lastReq("matrix.role.reset").args, { role: "dialogue" }), "matrix.role.reset sends role");
+await tick(250);
+
+// provider toggle and billing
+const providerSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === "acme");
+assert(providerSwitch && providerSwitch.getAttribute("aria-checked") === "true", "provider switch present");
+enqueue("matrix.provider.toggle", { ok: true, say: "saved" });
+providerSwitch.click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_provider")), "provider toggle asks confirmation");
+layerButton(T.t("change")).click();
+await tick(30);
+assert(sameJson(lastReq("matrix.provider.toggle").args, { id: "acme", enabled: false }), "matrix.provider.toggle sends id and enabled");
+await tick(250);
+
+enqueue("matrix.provider.billing", { ok: true, say: "saved" });
+setPageSelect("provider-billing-acme", "paid");
+await tick(10);
+assert(sheetText().includes(T.t("sure_billing")), "provider billing asks confirmation");
+layerButton(T.t("change")).click();
+await tick(30);
+assert(sameJson(lastReq("matrix.provider.billing").args, { id: "acme", billing: "paid" }), "matrix.provider.billing sends id and billing");
+await tick(250);
+
+// paid fallback
+const paidSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("agents_paid"));
+assert(paidSwitch && paidSwitch.getAttribute("aria-checked") === "true", "paid fallback switch present");
+enqueue("matrix.paid", { ok: true, say: "saved" });
+paidSwitch.click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_paid")), "paid fallback asks confirmation");
+layerButton(T.t("enable")).click();
+await tick(30);
+assert(sameJson(lastReq("matrix.paid").args, { enabled: false }), "matrix.paid toggles fallback");
+await tick(250);
+
+// autonomy level segmented
+const actTab = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "tab" && el.textContent.trim() === T.t("autonomy_act"));
+assert(actTab, "autonomy act tab present");
+enqueue("autonomy.level", { ok: true, say: "saved" });
+actTab.click();
+await tick(170);
+assert(!!sheetEl() && sheetText().includes(T.t("sure_autonomy")), "autonomy change asks confirmation");
+layerButton(T.t("change")).click();
+await tick(30);
+assert(sameJson(lastReq("autonomy.level").args, { level: "act" }), "autonomy.level sends level");
+await tick(250);
+
+// limit edit
+const limitCard = allEls(view()).find((el) => el.tagName === "DIV" && el.className.split(/\s+/).includes("card") && el.textContent.includes(T.t("limit_steps_day")));
+assert(limitCard, "limit card present");
+allEls(limitCard).find((el) => el.tagName === "BUTTON").click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_limit_title", { name: T.t("limit_steps_day") })), "limit sheet opens");
+const limitInput = sheetEl().querySelector("input");
+limitInput.value = "42";
+enqueue("autonomy.limit", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("autonomy.limit").args, { name: "steps_day", value: 42 }), "autonomy.limit sends numeric value");
+await tick(250);
+
+// executor select
+enqueue("autonomy.executor", { ok: true, say: "saved" });
+setPageSelect("autonomy-executor", "node:laptop");
+await tick(10);
+assert(!!sheetEl() && sheetText().includes(T.t("sure_executor")), "executor change asks confirmation");
+layerButton(T.t("change")).click();
+await tick(30);
+assert(sameJson(lastReq("autonomy.executor").args, { value: "node:laptop" }), "autonomy.executor sends executor");
+await tick(250);
+
+const agentsOff = {
+  available: false, management: false,
+  opencode: { available: false, agents: [], models: [], agents_error: false, models_error: false },
+  settings: { available: false, items: [], scopes: [], effect: "next_use" },
+  roles: [], providers: [], paid_fallback: false,
+  autonomy: { level: "", levels: [], available: false },
+  limits: [], executor: "opencode", executor_options: ["opencode"],
+};
+mountScreen("agents", agentsOff);
+const agentsOffText = textOf(view());
+for (const key of ["agents_off", "agents_opencode_off", "agents_settings_off", "agents_management_off"]) {
+  assert(agentsOffText.includes(T.t(key)), "agents unavailable message: " + key);
+}
+assert(!pageButton(T.t("edit")) && !pageButton(T.t("reset")), "no management controls when unavailable");
+
+/* ---------- 13. System: health, watch, usage, events, audit, nodes, extensions ---------- */
+const systemFixture = {
+  health: {
+    known: true, problems: ["disk"], disk: 88, memory: 40, failed_units: 0, cert: 30, load: 1.23,
+    uptime: "2 h", watch: { available: true, paused: false, last: "10:00", problems: ["warn"] },
+  },
+  speaker: { ready: true, rejected: false },
+  usage: {
+    days: 7,
+    rows: [{ provider: "p", model: "m", role: "dialogue", calls: 4, errors: 1, input_tokens: 10, output_tokens: 20, cost_usd: 0.5, estimated: true }],
+    totals: { background_tokens: 100, cost_usd: 1.2 },
+  },
+  events: [{ id: 1, type: "goal.step", subject: "Subject", source: "scheduler", status: "done", outcome: "ok", when: "10:00" }],
+  audit: [{ id: 2, action: "miniapp.button", channel: "telegram", risk: "low", decision: "allowed", summary: "Summary text", when: "10:00" }],
+  nodes: {
+    available: true,
+    items: [
+      { name: "laptop", platform: "linux", status: "online", online: true, capabilities: ["shell", "system.info"], allowed: ["system.info"], usable: ["system.info"] },
+      { name: "newbox", platform: "linux", status: "pending", online: false, capabilities: ["shell"], allowed: [], usable: [] },
+    ],
+    jobs: [{ id: 5, node: "laptop", capability: "shell", status: "queued", result: "" }],
+  },
+  extensions: {
+    available: true,
+    items: [
+      { id: "demo", name: "Demo", version: "1.0", status: "off", problem: "", provides: ["tool"], permissions: "read files\nrun tools", fingerprint: "fp-1" },
+      { id: "on", name: "On Ext", version: "1.0", status: "on", problem: "", provides: [], permissions: "", fingerprint: "fp-2" },
+    ],
+  },
+};
+mountScreen("system", systemFixture);
+const systemText = textOf(view());
+assert(systemText.includes(T.t("bad_title")) && systemText.includes("88%") && systemText.includes("1.23"), "System health renders");
+assert(systemText.includes(T.t("watch_on")) && systemText.includes("10:00") && systemText.includes("warn"), "System watch renders");
+assert(systemText.includes(T.t("speaker_ready")), "System speaker status renders");
+assert(systemText.includes("m") && systemText.includes(T.t("usage_calls", { n: 4 })) && systemText.includes(T.t("usage_errors", { n: 1 })), "System usage rows render");
+assert(systemText.includes(T.t("usage_cost", { cost: "0.5", estimated: " " + T.t("usage_estimated") })), "System usage cost renders");
+assert(systemText.includes(T.t("usage_totals", { tokens: 100, cost: 1.2 })), "System usage totals render");
+assert(systemText.includes("goal.step") && systemText.includes("Subject") && systemText.includes("Summary text"), "System events and audit render");
+assert(systemText.includes("laptop") && systemText.includes(T.t("node_status_online")) && systemText.includes(T.t("node_status_pending")), "System nodes render");
+assert(systemText.includes("Demo") && systemText.includes(T.t("ext_status_off")) && systemText.includes(T.t("ext_status_on")), "System extensions render");
+
+// watch pause and check now
+const watchSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("watch"));
+assert(watchSwitch && watchSwitch.classList.contains("on"), "watch switch shown on");
+enqueue("watch.pause", { ok: true, say: "saved" });
+watchSwitch.click();
+await tick(30);
+assert(sameJson(lastReq("watch.pause").args, {}), "watch.pause called");
+enqueue("watch.now", { ok: true, say: "checking" });
+pageButton(T.t("watch_now")).click();
+await tick(30);
+assert(sameJson(lastReq("watch.now").args, {}), "watch.now called");
+
+// nodes pair
+enqueue("nodes.pair", { ok: true, code: "PAIR123", server: "https://server.example" });
+pageButton(T.t("node_pair")).click();
+await tick(20);
+assert(sameJson(lastReq("nodes.pair").args, {}), "nodes.pair called");
+assert(sheetText().includes(T.t("node_pair_title")) && sheetText().includes("PAIR123") && sheetText().includes("https://server.example"), "node pairing sheet shows code and server");
+layerButton(T.t("close")).click();
+await tick(250);
+
+const nodeRow = (name) => allEls(view()).find((el) => el.className.split(/\s+/).includes("info-row") && el.textContent.includes(name));
+enqueue("nodes.approve", { ok: true, say: "saved", granted: ["shell"] });
+allEls(nodeRow("newbox")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("node_approve")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_node_approve")), "node approve asks confirmation");
+layerButton(T.t("node_approve")).click();
+await tick(30);
+assert(sameJson(lastReq("nodes.approve").args, { name: "newbox" }), "nodes.approve sends name");
+await tick(250);
+
+enqueue("nodes.allow", { ok: true, say: "saved", allowed: ["shell", "system.info"] });
+const allowChip = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("node_allow_aria", { capability: "shell" }));
+assert(allowChip, "allow capability chip present");
+allowChip.click();
+await tick(30);
+assert(sameJson(lastReq("nodes.allow").args, { name: "laptop", capability: "shell" }), "nodes.allow sends name and capability");
+
+enqueue("nodes.deny", { ok: true, say: "saved", allowed: [] });
+const denyChip = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("node_deny_aria", { capability: "system.info" }));
+assert(denyChip, "deny capability chip present");
+denyChip.click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_node_deny")), "node deny asks confirmation");
+layerButton(T.t("node_deny")).click();
+await tick(30);
+assert(sameJson(lastReq("nodes.deny").args, { name: "laptop", capability: "system.info" }), "nodes.deny sends name and capability");
+await tick(250);
+
+enqueue("nodes.remove", { ok: true, say: "saved" });
+allEls(nodeRow("laptop")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("node_remove")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_node_remove")), "node remove asks confirmation");
+layerButton(T.t("node_remove")).click();
+await tick(30);
+assert(sameJson(lastReq("nodes.remove").args, { name: "laptop" }), "nodes.remove sends name");
+await tick(250);
+
+enqueue("nodes.cancel", { ok: true, say: "saved" });
+pageButton(T.t("node_cancel")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_node_cancel")), "node cancel asks confirmation");
+layerButton(T.t("node_cancel")).click();
+await tick(30);
+assert(sameJson(lastReq("nodes.cancel").args, { id: 5 }), "nodes.cancel sends job id");
+await tick(250);
+
+// extension consent with fingerprint
+enqueue("ext.enable", { ok: true, say: "saved" });
+allEls(nodeRow("Demo")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("enable")).click();
+await tick(20);
+assert(sheetText().includes(T.t("ext_enable_title", { name: "Demo" })), "extension consent sheet opens");
+assert(sheetText().includes("read files") && sheetText().includes("run tools") && sheetText().includes(T.t("ext_fingerprint", { value: "fp-1" })), "extension consent shows permissions and fingerprint");
+assert(sheetText().includes(T.t("ext_enable_note")), "extension consent explains version scope");
+layerButton(T.t("enable")).click();
+await tick(30);
+assert(sameJson(lastReq("ext.enable").args, { id: "demo", fingerprint: "fp-1" }), "ext.enable sends exact fingerprint");
+assert(!sheetEl(), "extension consent closes on success");
+
+// changed fingerprint refusal keeps consent open
+enqueue("ext.enable", { ok: false, say: "ext_changed" });
+allEls(nodeRow("Demo")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("enable")).click();
+await tick(20);
+layerButton(T.t("enable")).click();
+await tick(30);
+assert(textOf(doc.getElementById("toast")).includes(T.t("ext_changed")), "ext_changed refusal is shown");
+assert(!!sheetEl() && layerButton(T.t("enable")), "consent stays open after ext_changed");
+layerButton(T.t("cancel")).click();
+await tick(250);
+
+enqueue("ext.disable", { ok: true, say: "saved" });
+allEls(nodeRow("On Ext")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("disable")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_ext_disable")), "extension disable asks confirmation");
+layerButton(T.t("disable")).click();
+await tick(30);
+assert(sameJson(lastReq("ext.disable").args, { id: "on" }), "ext.disable sends id");
+await tick(250);
+
+enqueue("ext.check", { ok: true, result: "MCP ok, tools: 2" });
+allEls(nodeRow("Demo")).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("ext_check")).click();
+await tick(20);
+assert(sameJson(lastReq("ext.check").args, { id: "demo" }), "ext.check sends id");
+assert(sheetText().includes(T.t("ext_check_title", { name: "Demo" })) && sheetText().includes("MCP ok, tools: 2"), "extension check result shown");
+layerButton(T.t("close")).click();
+await tick(250);
+
+const systemOff = {
+  health: { known: false, problems: [], disk: null, memory: null, failed_units: null, cert: null, load: null, uptime: "", watch: { available: false } },
+  speaker: { ready: false, rejected: false },
+  usage: { days: 7, rows: [], totals: {} },
+  events: [], audit: [],
+  nodes: { available: false, items: [], jobs: [] },
+  extensions: { available: false, items: [] },
+};
+mountScreen("system", systemOff);
+const systemOffText = textOf(view());
+for (const key of ["no_data", "watch_off", "speaker_off", "usage_empty", "events_empty", "audit_empty", "nodes_off", "extensions_off"]) {
+  assert(systemOffText.includes(T.t(key)), "system empty state: " + key);
+}
+assert(!pageButton(T.t("node_pair")), "no pairing button when devices unavailable");
+
+/* ---------- 14. run status truncation and retry with fresh confirmation ---------- */
+mountScreen("work", emptyWork, "work");
+function openRetryPanel(id, title) {
+  T.openRunPanel({ id, title: title || ("Job " + id) });
+}
+enqueue("run.get", runGetBody(301, "done", { result: "Result body\nsecond line", result_truncated: true, retryable: true }));
+openRetryPanel(301, "Retryable job");
+await tick(30);
+assert(sameJson(lastReq("run.get").args, { id: 301 }), "retry panel fetches run.get by id");
+assert(sheetText().includes("Result body\nsecond line"), "truncated result body still shown");
+assert(sheetText().includes(T.t("run_result_truncated")), "result truncation notice shown");
+assert(layerButton(T.t("run_retry")), "retryable terminal run offers retry");
+const confirmBeforeRetry = countReq("run.confirm");
+enqueue("run.retry", previewResponse({
+  token: "tok-retry", task: "Retry task", effort: "normal", agent: "", model: "",
+  working_dir: "/srv/work", reason: "Retry reason",
+}));
+layerButton(T.t("run_retry")).click();
+await tick(30);
+assert(sameJson(lastReq("run.retry").args, { id: 301 }), "run.retry sends only id");
+assert(countReq("run.confirm") === confirmBeforeRetry, "retry never auto-confirms");
+assert(sheetText().includes(T.t("agent_confirm_title")), "retry preview opens confirmation");
+assert(sheetEl().querySelector(".agent-text").textContent === "Retry task", "retry confirmation shows stored task intent");
+facts = factsMap();
+assert(facts[T.t("agent_working_dir")].text === "/srv/work", "retry confirmation shows working dir");
+assert(sheetEl().querySelector(".agent-risk p").textContent === "Retry reason", "retry confirmation shows recomputed reason");
+enqueue("run.confirm", confirmSuccess(305, false));
+layerButton(T.t("agent_start")).click();
+await tick(30);
+assert(countReq("run.confirm") === confirmBeforeRetry + 1, "retry required a fresh confirmation click");
+assert(lastReq("run.confirm").args.token === "tok-retry", "fresh confirmation uses retry preview token");
+assert(!sheetEl(), "fresh confirmation closes on success");
+
+enqueue("run.get", runGetBody(302, "failed", { error: "Failure body\nline two", error_truncated: true, retryable: true }));
+openRetryPanel(302, "Truncated failure");
+await tick(30);
+assert(sheetText().includes("Failure body\nline two") && sheetText().includes(T.t("run_error_truncated")), "error truncation notice shown");
+const badRetry = previewResponse({ token: "tok-bad", task: "Bad retry", working_dir: "/srv/work" });
+delete badRetry.working_dir;
+enqueue("run.retry", badRetry);
+const confirmsBeforeBad = countReq("run.confirm");
+layerButton(T.t("run_retry")).click();
+await tick(30);
+assert(lastReq("run.retry").args.id === 302, "retry attempted once");
+assert(countReq("run.confirm") === confirmsBeforeBad, "malformed retry preview never confirms");
+assert(sheetText().includes(T.t("agent_no_preview")) && !sheetText().includes(T.t("agent_confirm_title")), "malformed retry preview fails closed");
+assert(layerButton(T.t("run_retry")), "retry remains available after malformed preview");
+layer().querySelector(".shade").click();
+await tick(250);
+
+enqueue("run.get", runGetBody(303, "done", { result: "Done", retryable: true }));
+openRetryPanel(303, "Not retryable");
+await tick(30);
+enqueue("run.retry", { ok: false, say: "not_retryable", code: "not_retryable" });
+layerButton(T.t("run_retry")).click();
+await tick(30);
+assert(sheetText().includes(T.t("run_not_retryable")) && !sheetText().includes(T.t("agent_confirm_title")), "not_retryable retry error shown without confirmation");
+layer().querySelector(".shade").click();
+await tick(250);
+
+enqueue("run.get", runGetBody(304, "done", { result: "Done", retryable: true }));
+openRetryPanel(304, "Retry unavailable");
+await tick(30);
+enqueue("run.retry", { ok: false, say: "unavailable", code: "unavailable" });
+layerButton(T.t("run_retry")).click();
+await tick(30);
+assert(sheetText().includes(T.t("run_retry_unavailable")), "retry unavailable error shown");
+layer().querySelector(".shade").click();
+await tick(250);
+
+enqueue("run.get", runGetBody(306, "done", { result: "Finished", retryable: false }));
+openRetryPanel(306, "Not retryable terminal");
+await tick(30);
+assert(!layerButton(T.t("run_retry")), "retry hidden when not retryable");
+layer().querySelector(".shade").click();
+await tick(250);
 
 console.log("UI smoke checks passed:", requests.length, "requests");
 process.exit(0);

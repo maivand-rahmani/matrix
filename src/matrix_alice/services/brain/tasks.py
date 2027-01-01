@@ -92,6 +92,7 @@ class Task:
     status: str = _RUNNING
     result: str = ""
     session_id: str = ""
+    directory: str = ""
     cancelled: threading.Event = field(default_factory=threading.Event)
     cancel_lock: threading.Lock = field(
         default_factory=threading.Lock, repr=False, compare=False
@@ -189,6 +190,7 @@ class TaskRunner:
         agent="",
         require_job=False,
         strict_options=False,
+        directory=None,
     ) -> int:
         """Start a background task.
 
@@ -244,7 +246,13 @@ class TaskRunner:
                 raise TaskStartError(
                     "task number already exists in memory"
                 )
-            record = Task(number, user_id, channel, task)
+            record = Task(
+                number,
+                user_id,
+                channel,
+                task,
+                directory="" if directory is None else str(directory),
+            )
             self._tasks[number] = record
         self._persist()
         worker_kwargs = {"strict_options": True} if strict_options else {}
@@ -268,6 +276,7 @@ class TaskRunner:
                     "channel": t.channel,
                     "text": t.text,
                     "session_id": t.session_id,
+                    "directory": t.directory,
                 }
                 for t in self._tasks.values()
                 if t.status == _RUNNING
@@ -305,6 +314,7 @@ class TaskRunner:
                     item["channel"],
                     item["text"],
                     session_id=item.get("session_id") or "",
+                    directory=item.get("directory") or "",
                 )
                 self._tasks[record.number] = record
                 records.append(record)
@@ -437,7 +447,9 @@ class TaskRunner:
                 if agent or self.settings.opencode_agent:
                     options["agent"] = agent or self.settings.opencode_agent
             record.session_id = self.opencode.create_session(
-                f"alice:task-{record.number}", self.settings.opencode_dir, **options
+                f"alice:task-{record.number}",
+                record.directory or self.settings.opencode_dir,
+                **options,
             )
             self._persist()  # from here on a restart can pick it up
             if record.cancelled.is_set():

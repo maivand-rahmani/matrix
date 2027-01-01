@@ -19,7 +19,8 @@ export function normalizeOptions(raw) {
     }
     models.push({ key: item.key, name: typeof item.name === "string" && item.name.trim() ? item.name : item.key, variants });
   }
-  return { available: raw.available === true, agents, models };
+  const workingDir = typeof raw.working_dir === "string" ? raw.working_dir.trim() : "";
+  return { available: raw.available === true, working_dir: workingDir, agents, models };
 }
 
 const MODEL_PART = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -42,6 +43,7 @@ export function validPreview(body) {
   const agent = body.agent;
   const model = body.model;
   const reason = body.reason;
+  const workingDir = body.working_dir;
   if (typeof token !== "string" || !token.trim()) return null;
   if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) return null;
   if (typeof task !== "string" || !task.trim()) return null;
@@ -49,6 +51,7 @@ export function validPreview(body) {
   if (typeof agent !== "string") return null;
   if (typeof model !== "string") return null;
   if (typeof reason !== "string") return null;
+  if (typeof workingDir !== "string" || !workingDir.trim()) return null;
   const parsed = parseModelKey(model);
   if (!parsed) return null;
   return {
@@ -60,6 +63,7 @@ export function validPreview(body) {
     model,
     modelBase: parsed.base,
     variant: parsed.variant,
+    working_dir: workingDir,
     reason,
   };
 }
@@ -82,6 +86,14 @@ export function prepareErrorText(code, t) {
   if (code === "invalid_model") return t("agent_invalid_model");
   if (code === "unavailable") return t("agent_unavailable");
   return t("agent_prepare_error");
+}
+
+export function retryErrorText(code, t) {
+  if (code === "not_found") return t("run_not_found");
+  if (code === "not_retryable") return t("run_not_retryable");
+  if (code === "unavailable") return t("run_retry_unavailable");
+  if (code === "bad_request" || code === "invalid_id" || code === "gone" || code === "stale") return t("run_retry_failed");
+  return t("run_retry_failed");
 }
 
 export function confirmationFailure(code, t) {

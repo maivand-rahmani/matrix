@@ -411,6 +411,40 @@ class StrictOptionsTests(unittest.TestCase):
         self.assertIn("проверь диск", prompt)
         self.assertEqual(runner._tasks[number].status, "готова")
 
+    def test_explicit_directory_is_used_persisted_and_resumed(self):
+        opencode = RecordingOpenCode()
+        settings = Settings(opencode_dir="/srv/default")
+        state = State()
+        runner = TaskRunner(opencode, settings, state=state, poll_seconds=0.01)
+        number, worker = self.start_and_get_worker(
+            runner,
+            "tg:1",
+            "miniapp",
+            "в отдельной папке",
+            strict_options=True,
+            directory="/srv/frozen-directory",
+        )
+        stored = state.values["tasks:running"]
+        self.assertIn("/srv/frozen-directory", stored)
+        self.assertIn('"directory": "/srv/frozen-directory"', stored)
+        worker["target"](*worker["args"], **worker["kwargs"])
+        self.assertEqual(
+            opencode.create_calls[0]["directory"], "/srv/frozen-directory"
+        )
+
+        state.values["tasks:running"] = stored
+        resumed = TaskRunner(
+            RecordingOpenCode(), Settings(opencode_dir="/srv/new-default"),
+            state=state, poll_seconds=0.01,
+        )
+        with mock.patch(
+            "matrix_alice.services.brain.tasks.threading.Thread"
+        ):
+            self.assertEqual(resumed.resume(), 1)
+        self.assertEqual(
+            resumed._tasks[number].directory, "/srv/frozen-directory"
+        )
+
     def test_strict_options_snapshot_survives_default_changes(self):
         opencode = RecordingOpenCode()
         settings = Settings(

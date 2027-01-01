@@ -244,6 +244,34 @@ class MiniAppRunStoreTests(unittest.TestCase):
         self.assertEqual(store.inspect(token, OWNER)["state"], "started")
         self.assertEqual(store.inspect(token, OWNER)["job_id"], 5)
 
+    def test_find_by_job_is_owner_scoped_and_reads_back_record(self):
+        db = SqliteDatabase(":memory:")
+        self.addCleanup(db.close)
+        store = MiniAppRunStore(db, clock=FakeClock(100.0), ttl_seconds=300)
+        token = store.create("owner-a", {"task": "build"})
+        self.assertEqual(store.claim(token, "owner-a")[0], "claimed")
+        self.assertTrue(store.mark_started(token, "owner-a", 11))
+        token_b = store.create("owner-b", {"task": "other"})
+        self.assertEqual(store.claim(token_b, "owner-b")[0], "claimed")
+        self.assertTrue(store.mark_started(token_b, "owner-b", 22))
+
+        record = store.find_by_job("owner-a", 11)
+        self.assertEqual(record["owner_id"], "owner-a")
+        self.assertEqual(record["payload"], {"task": "build"})
+        self.assertEqual(record["job_id"], 11)
+        self.assertEqual(record["state"], "started")
+        self.assertNotIn("token_hash", record)
+        self.assertIsNone(store.find_by_job("owner-b", 11))
+        self.assertIsNone(store.find_by_job("owner-a", 22))
+        self.assertIsNone(store.find_by_job("owner-a", 999))
+        for bad in (None, "", 0, -1, True, False, "11", 1.5):
+            with self.subTest(job_id=bad):
+                self.assertIsNone(store.find_by_job("owner-a", bad))
+        for bad_owner in ("", "   ", None, 5, True):
+            with self.subTest(owner=bad_owner):
+                with self.assertRaises(ValueError):
+                    store.find_by_job(bad_owner, 11)
+
     def test_mark_failed_rules_and_idempotence(self):
         db = SqliteDatabase(":memory:")
         self.addCleanup(db.close)

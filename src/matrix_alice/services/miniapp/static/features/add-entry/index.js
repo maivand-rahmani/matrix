@@ -34,6 +34,22 @@ export function createAddEntry({
           picker.hidden = choice !== "pick_time";
         },
       }, t(key)))) : null;
+    const goalFields = kind === "goal" ? {
+      description: h("textarea", { rows: "2", maxlength: 2000, placeholder: t("goal_description_ph") }),
+      criteria: h("textarea", { rows: "2", maxlength: 1600, placeholder: t("goal_criteria_ph") }),
+      priority: kit.selectControl("goal-add-priority", "2", [
+        { value: "1", label: t("goal_priority_1") },
+        { value: "2", label: t("goal_priority_2") },
+        { value: "3", label: t("goal_priority_3") },
+      ], () => {}),
+      deadline: h("input", { type: "date" }),
+    } : null;
+    const goalNodes = goalFields ? [
+      h("div", { class: "agent-block" }, h("div", { class: "agent-label" }, t("goal_description")), goalFields.description),
+      h("div", { class: "agent-block" }, h("div", { class: "agent-label" }, t("goal_criteria")), goalFields.criteria),
+      h("div", { class: "agent-block" }, h("div", { class: "agent-label" }, t("goal_priority")), goalFields.priority),
+      h("div", { class: "agent-block" }, h("div", { class: "agent-label" }, t("goal_deadline")), goalFields.deadline),
+    ] : [];
     const moment = () => {
       const date = new Date();
       if (choice === "in_hour") return Date.now() / 1000 + 3600;
@@ -55,6 +71,13 @@ export function createAddEntry({
       when = moment();
       const args = { text: input.value.trim() };
       if (when !== null) args.at = when;
+      if (goalFields) {
+        if (goalFields.description.value.trim()) args.description = goalFields.description.value.trim();
+        if (goalFields.criteria.value.trim()) args.criteria = goalFields.criteria.value;
+        const priority = Number(goalFields.priority.querySelector("select").value);
+        if (priority >= 1 && priority <= 3) args.priority = priority;
+        if (goalFields.deadline.value.trim()) args.deadline = goalFields.deadline.value.trim();
+      }
       const body = await run(spec[2], args);
       busy = false;
       if (body.ok) sheets.close();
@@ -64,6 +87,7 @@ export function createAddEntry({
     });
     sheets.open(t(spec[0]), [
       h("div", { class: "field" }, input),
+      ...goalNodes,
       chips,
       picker,
       kind === "reminder" ? h("p", { class: "muted", style: "margin-top:10px" }, t("time_hint")) : null,

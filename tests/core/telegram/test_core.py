@@ -85,8 +85,8 @@ class CommandCatalogTests(unittest.TestCase):
         russian = bot_commands()
         english = bot_commands("en")
         names = [item["command"] for item in russian]
+        self.assertEqual(names, ["start", "help", "new", "cancel"])
         self.assertEqual(names, [item["command"] for item in english])
-        self.assertLessEqual(len(names), 12)
         self.assertNotIn("logs", names)
         for item in russian + english:
             self.assertTrue(3 <= len(item["description"]) <= 256)
@@ -94,12 +94,16 @@ class CommandCatalogTests(unittest.TestCase):
             self.assertIsNotNone(find_spec(name))
         text = help_text(admin=False)
         self.assertIn("<b>Команды Matrix Alice</b>", text)
+        for name in names:
+            self.assertIn("/" + name, text)
         self.assertNotIn("/agent", text)
         everything = help_text("all", admin=False)
         self.assertIn("/agent", everything)
         self.assertNotIn("/logs", everything)
         self.assertIn("/logs", help_text("all", admin=True))
-        self.assertIn("Speaker remote", help_text(language="en"))
+        english_text = help_text(language="en")
+        self.assertIn("What I can do", english_text)
+        self.assertIn("All commands: /help all", english_text)
         specific = help_text("model", admin=True)
         self.assertIn("Использование:", specific)
         self.assertIn("/model", specific)

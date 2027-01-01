@@ -49,6 +49,24 @@ bash -n scripts/*.sh
 ./scripts/deploy_new.sh                                      # new VPS: stage build context + /srv/bin/svc up matrix-alice + smoke
 ```
 
+### Versioning
+
+The product version is `0.2.0` (not `2.0`). Versions are kept in sync in
+`pyproject.toml` and `src/matrix_alice/__init__.py` by `bump-my-version`
+(`~/.local/bin/bump-my-version`, config under `[tool.bumpversion]` in
+`pyproject.toml`; `allow_dirty = false`, `commit = false`, `tag = false`).
+
+```bash
+~/.local/bin/bump-my-version show current_version
+~/.local/bin/bump-my-version check                           # every configured file matches
+~/.local/bin/bump-my-version bump --dry-run patch            # preview patch|minor|major
+~/.local/bin/bump-my-version bump patch                      # update both files, no commit/tag
+~/.local/bin/bump-my-version bump --new-version 0.3.0        # set an explicit version
+```
+
+Commit the two version files yourself in the same change; never edit only one
+of them by hand.
+
 ## Notes and gotchas
 
 - **The agent (`docs/agent.md`):** `core/brain` is the tool loop and the confirmation policy, `services/brain` connects it to Telegram and Alice. Confirmation is decided in code (`core/brain/policy.py`), never by the model. A new tool goes in `services/brain/toolbox/` with the right `access` and `untrusted` flags. Keep the tool set small.

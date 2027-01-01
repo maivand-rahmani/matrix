@@ -369,20 +369,13 @@ def parse_command(text, bot_username: str = "") -> Command | None:
     )
 
 
-# The short list behind Telegram's Menu button. Every other command still works.
+# The visible Telegram menu. Every other command still works in chat and the
+# Mini App covers the rest of the daily controls.
 MENU_COMMANDS: tuple[tuple[str, str, str], ...] = (
-    ("menu", "Главный экран с кнопками", "Home screen with buttons"),
-    ("music", "Пульт колонки", "Speaker remote"),
-    ("weather", "Погода", "Weather"),
-    ("today", "Что сегодня", "What's on today"),
-    ("tasks", "Список дел", "To-do list"),
-    ("remind", "Напоминания", "Reminders"),
-    ("sessions", "Что сейчас выполняется", "What's running now"),
-    ("status", "Состояние сервера", "Server health"),
-    ("new", "Новый разговор", "Start a new chat"),
-    ("watch", "Фоновые проверки", "Background checks"),
-    ("settings", "Настройки и голос", "Settings and voice"),
+    ("start", "Начало работы", "Start"),
     ("help", "Что я умею", "What I can do"),
+    ("new", "Новый разговор", "Start a new chat"),
+    ("cancel", "Остановить текущую задачу", "Stop the current task"),
 )
 
 

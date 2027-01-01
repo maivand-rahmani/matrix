@@ -55,6 +55,9 @@ export function normalizeRun(raw) {
     status: text(raw.status),
     result: text(raw.result),
     error: text(raw.error),
+    result_truncated: raw.result_truncated === true,
+    error_truncated: raw.error_truncated === true,
+    retryable: raw.retryable === true,
     can_cancel: raw.can_cancel === true,
     cancel_requested: raw.cancel_requested === true,
   };

@@ -11,7 +11,7 @@ from matrix_alice.core.brain.tools import ToolContext
 from matrix_alice.core.extensions import ManifestError, parse_manifest
 from matrix_alice.integrations.mcp import McpClient
 from matrix_alice.services.config import ConfigService, SecretStore
-from matrix_alice.services.extensions import ExtensionService
+from matrix_alice.services.extensions import ExtensionError, ExtensionService
 
 PROGRAM = """
 import json, os, sys
@@ -109,6 +109,25 @@ class ExtensionTest(unittest.TestCase):
 
         self.service.disable("demo")
         self.assertFalse((self.root / "skills" / "demo").exists())
+
+    def test_enable_requires_the_seen_manifest_fingerprint(self):
+        manifest = self.install()
+        fingerprint = self.service.get("demo")[0].fingerprint()
+        with self.assertRaises(ExtensionError) as caught:
+            self.service.enable("demo", expected_fingerprint="other")
+        self.assertIn("изменилось", str(caught.exception))
+        self.assertEqual(self.service.describe()[0]["status"], "off")
+        self.assertEqual(self.service.tools(), [])
+
+        manifest["command"] = [sys.executable, "-u", "main.py"]
+        self.install(manifest=manifest)
+        with self.assertRaises(ExtensionError):
+            self.service.enable("demo", expected_fingerprint=fingerprint)
+        self.assertEqual(self.service.describe()[0]["status"], "off")
+
+        current = self.service.get("demo")[0].fingerprint()
+        self.assertIn("DEMO_KEY", self.service.enable("demo", expected_fingerprint=current))
+        self.assertEqual(self.service.describe()[0]["status"], "on")
 
     def test_trigger_and_worker(self):
         self.install()

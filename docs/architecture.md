@@ -181,11 +181,12 @@ cli.py / __main__.py / app.py
 
 - `app/` — композиционный корень (`create-app.js`), состояние, сессия API,
   тема и `main.js`; только он собирает адаптеры, сервисы, фичи и страницы.
-- `pages/` — экраны (`today`, `plan` с вкладками, `weather`, `speaker`,
-  `more`, `server`, `memory`, `settings`), получают зависимости явно.
+- `pages/` — экраны (`today`, `work`, `agents`, `system`, `settings` и
+  legacy-маршруты `plan`, `weather`, `speaker`, `more`, `server`, `memory`),
+  получают зависимости явно.
 - `widgets/` — переиспользуемые блоки интерфейса (`tab-bar`).
 - `features/` — пользовательские сценарии (`agent-run`, `add-entry`,
-  `task-actions`).
+  `task-actions`, `work-tabs`).
 - `shared/` — низкоуровневые API-клиент, i18n, Telegram-мост, UI-компоненты,
   иконки, стили; не знает о верхних слоях.
 

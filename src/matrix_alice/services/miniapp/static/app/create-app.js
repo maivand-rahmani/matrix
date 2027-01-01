@@ -12,6 +12,9 @@ import { createAddEntry } from "../features/add-entry/index.js";
 import { createTaskActions } from "../features/task-actions/index.js";
 import { createTabBar } from "../widgets/tab-bar/index.js";
 import { createTodayPage } from "../pages/today/index.js";
+import { createWorkPage } from "../pages/work/index.js";
+import { createAgentsPage } from "../pages/agents/index.js";
+import { createSystemPage } from "../pages/system/index.js";
 import { createPlanPage } from "../pages/plan/index.js";
 import { createWeatherPage } from "../pages/weather/index.js";
 import { createSpeakerPage } from "../pages/speaker/index.js";
@@ -98,7 +101,7 @@ export function createMiniApp({
     sheets,
     closeSheet,
     confirm,
-    addSheet: addEntry.addSheet,
+    addSheet: addEntry,
     taskRow: taskActions.taskRow,
     openRunPanel: agentRun.openRunPanel,
     openTaskComposer: agentRun.openTaskComposer,
@@ -109,13 +112,16 @@ export function createMiniApp({
   };
   const pages = {
     today: createTodayPage(pageDeps),
+    work: createWorkPage(pageDeps),
+    agents: createAgentsPage(pageDeps),
+    system: createSystemPage(pageDeps),
+    settings: createSettingsPage(pageDeps),
     plan: createPlanPage(pageDeps),
     weather: createWeatherPage(pageDeps),
     speaker: createSpeakerPage(pageDeps),
     more: createMorePage(pageDeps),
     server: createServerPage(pageDeps),
     memory: createMemoryPage(pageDeps),
-    settings: createSettingsPage(pageDeps),
   };
   const RENDER = pages;
 
@@ -163,7 +169,9 @@ export function createMiniApp({
     const cached = state.cache[state.screen];
     let kind = null;
     if (cached && !state.problem) {
-      if (state.screen === "plan") kind = { tasks: "task", reminders: "reminder", goals: "goal" }[state.segment] || null;
+      if (state.screen === "plan" || state.screen === "work") {
+        kind = { tasks: "task", reminders: "reminder", goals: "goal" }[state.segment] || null;
+      }
       if (state.screen === "memory" && cached.data.available) kind = "fact";
     }
     fab.hidden = !kind;
@@ -172,7 +180,7 @@ export function createMiniApp({
       fab.setAttribute("aria-label", t("add"));
       fab.onclick = () => {
         haptic("medium");
-        addEntry.addSheet(kind);
+        addEntry(kind);
       };
     }
   }
@@ -209,7 +217,9 @@ export function createMiniApp({
     drawFab();
   }
 
-  function show(screen) {
+  const segmentMemory = { work: "work", plan: "tasks" };
+
+  function show(screen, segment) {
     if (!PAGES.includes(screen)) screen = "today";
     const from = state.screen;
     let motion = "enter";
@@ -218,7 +228,12 @@ export function createMiniApp({
     else if (TABS.indexOf(screen) !== TABS.indexOf(from)) {
       motion = TABS.indexOf(screen) > TABS.indexOf(from) ? "fwd" : "back";
     }
+    if (from === "plan" || from === "work") segmentMemory[from] = state.segment;
     sheets.close(true);
+    if (segment) state.segment = segment;
+    else if (screen === "plan" || screen === "work") {
+      state.segment = segmentMemory[screen] || (screen === "work" ? "work" : "tasks");
+    }
     state.screen = screen;
     state.problem = "";
     state.filter = "";
@@ -258,6 +273,9 @@ export function createMiniApp({
     });
     const asked = new URLSearchParams(win.location.search).get("s");
     state.screen = PAGES.includes(asked) ? asked : "today";
+    if (asked === "work" || asked === "plan") {
+      state.segment = segmentMemory[asked] || (asked === "work" ? "work" : "tasks");
+    }
     if (!telegram.present || !telegram.initData) {
       state.problem = "auth";
       draw("");

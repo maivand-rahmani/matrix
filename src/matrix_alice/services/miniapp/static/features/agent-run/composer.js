@@ -185,6 +185,10 @@ export function createComposer({
         return;
       }
       variantBox = h("div", { class: "agent-block", hidden: true });
+      const workDir = h("div", { class: "agent-block" },
+        h("div", { class: "agent-label" }, t("agent_working_dir")),
+        h("code", { class: "agent-path" }, options.working_dir),
+        h("p", { class: "agent-help" }, t("agent_working_dir_hint")));
       const auto = formOption("", t("agent_auto"));
       const agentField = h("div", { class: "agent-block" },
         h("label", { class: "agent-label", for: ids.agent }, t("agent_agent")),
@@ -202,7 +206,7 @@ export function createComposer({
           setFormError("");
         }),
         options.models.length ? null : h("p", { class: "agent-help" }, t("agent_no_models")));
-      catalog.replaceChildren(agentField, modelField, variantBox);
+      catalog.replaceChildren(workDir, agentField, modelField, variantBox);
       syncVariant();
     }
 
@@ -216,7 +220,7 @@ export function createComposer({
       resetSubmit();
       let body;
       try {
-        body = await call("plan", "run.options", {});
+        body = await call(store.screen, "run.options", {});
       } catch (error) {
         if (!alive || ticket !== optionsTicket) return;
         if (fatalError(error)) return;
@@ -235,7 +239,7 @@ export function createComposer({
         resetSubmit();
         return;
       }
-      if (!body || body.ok !== true || typeof body.available !== "boolean" || !Array.isArray(body.agents) || !Array.isArray(body.models)) {
+      if (!body || body.ok !== true || typeof body.available !== "boolean" || typeof body.working_dir !== "string" || !Array.isArray(body.agents) || !Array.isArray(body.models)) {
         optionsStatus = "error";
         optionsError = t("agent_options_error");
         renderCatalog();
@@ -243,6 +247,13 @@ export function createComposer({
         return;
       }
       options = normalizeOptions(body);
+      if (options.available && !options.working_dir) {
+        optionsStatus = "error";
+        optionsError = t("agent_unavailable");
+        renderCatalog();
+        resetSubmit();
+        return;
+      }
       if (options.available) reconcileDraft();
       optionsStatus = options.available ? "ready" : "unavailable";
       renderCatalog();
@@ -265,7 +276,7 @@ export function createComposer({
       },
     }, taskBlock, effortBlock, catalog, errorBox, actions);
 
-    const reviewReady = () => optionsStatus === "ready" && options && options.available === true;
+    const reviewReady = () => optionsStatus === "ready" && options && options.available === true && !!options.working_dir;
     function resetSubmit() {
       submitBtn.removeAttribute("aria-busy");
       submitBtn.replaceChildren(t("agent_review"));
@@ -309,7 +320,7 @@ export function createComposer({
       submitBtn.setAttribute("aria-busy", "true");
       let body;
       try {
-        body = await call("plan", "run.prepare", { task, effort, agent, model });
+        body = await call(store.screen, "run.prepare", { task, effort, agent, model });
       } catch (error) {
         if (!alive) return;
         preparing = false;

@@ -32,6 +32,7 @@ export function createConfirmDialog({
     const modelBase = preview.modelBase;
     const variantValue = preview.variant;
     const reason = preview.reason;
+    const workingDir = preview.working_dir;
     const auto = t("agent_effective_auto");
     const agents = options && Array.isArray(options.agents) ? options.agents : [];
     const models = options && Array.isArray(options.models) ? options.models : [];
@@ -57,6 +58,7 @@ export function createConfirmDialog({
         h("div", { class: "agent-label" }, t("agent_task_label")),
         h("div", { class: "agent-text" }, taskText)),
       h("dl", { class: "agent-facts" },
+        fact(t("agent_working_dir"), h("code", { class: "agent-id" }, workingDir)),
         fact(t("agent_effort"), effortLabel),
         fact(t("agent_agent"), agentValue ? agentIdentity(agentValue, agentChoice && agentChoice.name) : auto, agentValue ? "" : "auto"),
         fact(t("agent_model"), modelBase ? agentIdentity(modelBase, modelChoice && modelChoice.name) : auto, modelBase ? "" : "auto"),
@@ -121,7 +123,7 @@ export function createConfirmDialog({
       syncButtons();
       let body;
       try {
-        body = await call("plan", "run.confirm", { token });
+        body = await call(store.screen, "run.confirm", { token });
       } catch (error) {
         busy = false;
         if (fatalError(error)) return;
@@ -136,7 +138,7 @@ export function createConfirmDialog({
       if (body && body.ok === true && typeof body.run_id === "number" && Number.isInteger(body.run_id) && body.run_id > 0) {
         store.agentDraft = emptyAgentDraft();
         closeSheet(true);
-        if (store.screen === "plan") draw("");
+        if (store.screen === "plan" || store.screen === "work") draw("");
         haptic("ok");
         const runId = body.run_id;
         toast(t("agent_started"), () => openRunPanel({ id: runId, title: "" }), t("run_view"));

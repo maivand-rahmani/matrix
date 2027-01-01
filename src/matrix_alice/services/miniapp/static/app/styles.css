@@ -1,5 +1,6 @@
 @import url("../shared/styles/tokens.css");
 @import url("../shared/styles/base.css");
+@import url("../shared/styles/management.css");
 @import url("../shared/styles/hero.css");
 @import url("../pages/today/today.css");
 @import url("../pages/weather/weather.css");

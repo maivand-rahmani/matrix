@@ -1,5 +1,5 @@
 import { focusEl } from "../../shared/ui/dom.js";
-import { errorCode } from "./model.js";
+import { errorCode, validPreview, retryErrorText } from "./model.js";
 import {
   RUN_TERMINAL,
   CANCEL_PENDING,
@@ -15,15 +15,19 @@ export function createRunPanel({
   call,
   syncBody,
   fatalError,
+  store,
   sheets,
   kit,
   runStatusTitle,
+  openTaskConfirm,
 }) {
   return function openRunPanel(item) {
     if (!item || item.id === undefined || item.id === null) return;
     let alive = true, mode = "loading", current = null, errorKey = "", legacyText = "", ticket = 0;
     let cancelBusy = false, localRequested = false, cancelNotice = "", cancelRetry = false;
+    let retryBusy = false, retryNotice = "";
     const detailTitle = typeof item.title === "string" ? item.title : "";
+    const screen = () => (store && store.screen) || "work";
     const content = h("div", { class: "agent-form run-panel" });
     sheets.open(t("run_status_title"), content, () => {
       alive = false;
@@ -80,12 +84,13 @@ export function createRunPanel({
             type: "button",
             class: "run-refresh tap",
             "aria-label": t("run_refresh"),
-            disabled: cancelBusy,
+            disabled: cancelBusy || retryBusy,
             onclick: () => {
-              if (cancelBusy) return;
+              if (cancelBusy || retryBusy) return;
               haptic();
               cancelNotice = "";
               cancelRetry = false;
+              retryNotice = "";
               fetchRun();
             },
           }, icon("refresh"))),
@@ -113,28 +118,54 @@ export function createRunPanel({
           h("div", { class: "agent-label" }, t("run_error")),
           h("div", { class: "agent-text run-error" }, current.error)));
       }
+      if (current.error_truncated) {
+        kids.push(h("div", { class: "callout warn run-notice", role: "status", tabindex: "-1" },
+          icon("alert"), h("p", null, t("run_error_truncated"))));
+      }
       if (current.result) {
         kids.push(h("div", null,
           h("div", { class: "agent-label" }, t("result")),
           h("div", { class: "code" }, current.result)));
       }
+      if (current.result_truncated) {
+        kids.push(h("div", { class: "callout warn run-notice", role: "status", tabindex: "-1" },
+          icon("alert"), h("p", null, t("run_result_truncated"))));
+      }
       if (!current.error && !current.result && !requestedNow && !unknownNow && !cancelNotice) {
         const active = RUN_ACTIVE.has(runStatusKey());
         kids.push(h("p", { class: "muted" }, t(active ? "run_still_running" : "run_no_result")));
+      }
+      if (retryNotice) {
+        kids.push(h("div", { class: "callout bad run-notice", role: "alert", tabindex: "-1" },
+          icon("alert"), h("p", null, retryNotice)));
       }
       if (canCancel()) {
         const label = cancelBusy ? t("run_cancelling") : cancelRetry ? t("run_cancel_retry") : t("run_cancel");
         kids.push(h("button", {
           type: "button",
           class: "btn danger wide tap run-cancel",
-          disabled: cancelBusy,
+          disabled: cancelBusy || retryBusy,
           "aria-busy": cancelBusy ? "true" : "false",
           onclick: () => {
-            if (cancelBusy) return;
+            if (cancelBusy || retryBusy) return;
             haptic("medium");
             requestCancel();
           },
         }, cancelBusy ? kit.spinner() : null, label));
+      }
+      if (isTerminal() && current.retryable) {
+        const label = retryBusy ? t("run_retrying") : t("run_retry");
+        kids.push(h("button", {
+          type: "button",
+          class: "btn primary wide tap run-retry",
+          disabled: retryBusy || cancelBusy,
+          "aria-busy": retryBusy ? "true" : "false",
+          onclick: () => {
+            if (retryBusy || cancelBusy) return;
+            haptic("medium");
+            retryRun();
+          },
+        }, retryBusy ? kit.spinner() : null, label));
       }
       fill(kids);
     }
@@ -146,7 +177,7 @@ export function createRunPanel({
       fill([kit.loading(t("run_checking"))]);
       let body;
       try {
-        body = await call("plan", "run.get", { id: item.id });
+        body = await call(screen(), "run.get", { id: item.id });
       } catch (error) {
         if (!alive || mine !== ticket) return;
         if (fatalError(error)) return;
@@ -173,15 +204,53 @@ export function createRunPanel({
       render();
     }
 
+    async function retryRun() {
+      if (!alive || retryBusy || !current || !isTerminal() || !current.retryable) return;
+      retryBusy = true;
+      retryNotice = "";
+      render();
+      let body;
+      try {
+        body = await call(screen(), "run.retry", { id: item.id });
+      } catch (error) {
+        if (!alive) return;
+        retryBusy = false;
+        if (fatalError(error)) return;
+        retryNotice = error.message === "net" ? t("agent_err_net") : t("run_retry_failed");
+        render();
+        focusNotice();
+        return;
+      }
+      if (!alive) return;
+      retryBusy = false;
+      syncBody(body, true);
+      if (body && body.ok === true) {
+        const preview = validPreview(body);
+        if (preview) {
+          sheets.close(true);
+          openTaskConfirm(preview, null);
+          return;
+        }
+        retryNotice = t("agent_no_preview");
+      } else if (body && body.ok === false) {
+        retryNotice = retryErrorText(errorCode(body), t);
+      } else {
+        retryNotice = t("run_retry_failed");
+      }
+      render();
+      focusNotice();
+    }
+
     async function requestCancel() {
       if (!current || cancelBusy || !canCancel()) return;
       cancelBusy = true;
       cancelNotice = "";
       cancelRetry = false;
+      retryNotice = "";
       render();
       let body;
       try {
-        body = await call("plan", "run.cancel", { id: item.id });
+        body = await call(screen(), "run.cancel", { id: item.id });
       } catch (error) {
         if (!alive) return;
         cancelBusy = false;
@@ -228,7 +297,7 @@ export function createRunPanel({
       render();
       let body;
       try {
-        body = await call("plan", "job.show", { id: item.id });
+        body = await call(screen(), "job.show", { id: item.id });
       } catch (error) {
         if (!alive || mine !== ticket) return;
         if (fatalError(error)) return;

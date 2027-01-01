@@ -572,6 +572,18 @@ class PersonalStore:
             )
             return int(cursor.rowcount or 0)
 
+    def remove_event_by_id(self, user_id: str, event_id) -> bool:
+        try:
+            eid = int(event_id)
+        except (TypeError, ValueError):
+            return False
+        with self.db.transaction() as conn:
+            cursor = conn.execute(
+                "DELETE FROM events WHERE user_id = ? AND id = ?",
+                (str(user_id), eid),
+            )
+            return bool(cursor.rowcount)
+
     def clear_events(self, user_id: str) -> int:
         with self.db.transaction() as conn:
             cursor = conn.execute(

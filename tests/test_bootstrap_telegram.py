@@ -106,9 +106,7 @@ class BootstrapTelegramTests(unittest.TestCase):
         self.assertEqual([code for code, _items in commands], [None, "ru"])
         for _code, items in commands:
             names = [item["command"] for item in items]
-            self.assertEqual(names[:2], ["menu", "music"])
-            self.assertIn("status", names)
-            self.assertLessEqual(len(names), 12)
+            self.assertEqual(names, ["start", "help", "new", "cancel"])
         # Broken channel is tolerated.
         class Broken:
             def set_my_commands(self, items):

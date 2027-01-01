@@ -20,7 +20,15 @@ from ..brain.tasks import TaskStartError
 
 _ALLOWED_PREPARE_KEYS = frozenset({"task", "effort", "agent", "model"})
 _STORED_PAYLOAD_KEYS = frozenset(
-    {"task", "effort", "agent", "model", "explicit_agent", "explicit_model"}
+    {
+        "task",
+        "effort",
+        "agent",
+        "model",
+        "explicit_agent",
+        "explicit_model",
+        "working_dir",
+    }
 )
 _TASK_MAX = 4000
 _OUTPUT_MAX = 6000
@@ -158,7 +166,9 @@ def _strip_traceback(text: str) -> str:
     return "\n".join(kept)
 
 
-def _sanitize_output(value, session_id="", *, strip_traceback=False) -> str:
+def _sanitize_output(
+    value, session_id="", *, strip_traceback=False
+) -> tuple[str, bool]:
     text = "" if value is None else str(value)
     sid = str(session_id or "")
     if sid:
@@ -167,7 +177,7 @@ def _sanitize_output(value, session_id="", *, strip_traceback=False) -> str:
     if strip_traceback:
         text = _strip_traceback(text)
     text = _SESSION_ID_RE.sub(REDACTED, text)
-    return text[:_OUTPUT_MAX]
+    return text[:_OUTPUT_MAX], len(text) > _OUTPUT_MAX
 
 
 class MiniAppTaskService:
@@ -316,6 +326,10 @@ class MiniAppTaskService:
         value = getattr(self.settings, "opencode_agent", "") or ""
         return str(value)
 
+    def _working_dir(self) -> str:
+        value = getattr(self.settings, "opencode_dir", "") or ""
+        return str(value).strip()
+
     def _auto_model(self, effort: str) -> AgentModel | None:
         tier = "deep" if effort == "deep" else "standard"
         override = None
@@ -352,12 +366,22 @@ class MiniAppTaskService:
     def options(self, owner_id) -> dict:
         _require_owner(owner_id)
         if not self._ready():
-            return {"available": False, "agents": [], "models": []}
+            return {
+                "available": False,
+                "working_dir": "",
+                "agents": [],
+                "models": [],
+            }
         try:
             agents = self._list_visible_agents()
             models = self._list_chat_models()
         except Exception:
-            return {"available": False, "agents": [], "models": []}
+            return {
+                "available": False,
+                "working_dir": "",
+                "agents": [],
+                "models": [],
+            }
         agent_items: list[dict] = []
         seen_agents: set[str] = set()
         for agent in agents:
@@ -387,11 +411,12 @@ class MiniAppTaskService:
             )
         return {
             "available": True,
+            "working_dir": self._working_dir(),
             "agents": agent_items,
             "models": model_items,
         }
 
-    def _prepare_payload(self, payload) -> dict:
+    def _prepare_payload(self, payload, *, force_catalog=False) -> dict:
         if not isinstance(payload, dict):
             raise RunError("invalid_request")
         for key in payload:
@@ -421,7 +446,7 @@ class MiniAppTaskService:
             agent = self._auto_agent()
         else:
             explicit_agent = True
-            agent = self._validate_agent(raw_agent)
+            agent = self._validate_agent(raw_agent, force=force_catalog)
 
         raw_model = payload.get("model", "")
         if not isinstance(raw_model, str):
@@ -431,7 +456,10 @@ class MiniAppTaskService:
             model = self._auto_model(effort)
         else:
             explicit_model = True
-            model = self._validate_model(raw_model)
+            model = self._validate_model(raw_model, force=force_catalog)
+        working_dir = self._working_dir()
+        if not working_dir:
+            raise RunError("unavailable")
         model_key = model.key if model is not None else ""
         return {
             "payload": {
@@ -441,15 +469,14 @@ class MiniAppTaskService:
                 "model": model_key,
                 "explicit_agent": explicit_agent,
                 "explicit_model": explicit_model,
+                "working_dir": working_dir,
             },
             "agent": agent,
             "model": model_key,
+            "working_dir": working_dir,
         }
 
-    def prepare(self, owner_id, payload) -> dict:
-        owner = _require_owner(owner_id)
-        self._require_ready()
-        parsed = self._prepare_payload(payload)
+    def _create_preview(self, owner: str, parsed: dict) -> dict:
         stored = parsed["payload"]
         reason = self._reason(owner, stored["task"])
         try:
@@ -475,8 +502,65 @@ class MiniAppTaskService:
             "effort": stored["effort"],
             "agent": parsed["agent"],
             "model": parsed["model"],
+            "working_dir": stored["working_dir"],
             "reason": str(record.get("reason") or ""),
         }
+
+    def prepare(self, owner_id, payload) -> dict:
+        owner = _require_owner(owner_id)
+        self._require_ready()
+        return self._create_preview(owner, self._prepare_payload(payload))
+
+    def retry_preview(self, owner_id, task_id) -> dict:
+        """Build a fresh preview for an owner's past Mini App run.
+
+        The stored request intent is reused, but explicit agent/model choices
+        are validated against the live catalogs and auto choices are resolved
+        again.  The result is a new pending request, never a direct launch.
+        """
+        owner = _require_owner(owner_id)
+        self._require_ready()
+        job_id = _positive_id(task_id)
+        try:
+            job = self.jobs.find_by_id(job_id, user_id=owner)
+        except Exception:
+            raise RunError("unavailable") from None
+        if not isinstance(job, dict) or str(job.get("user_id") or "") != owner:
+            raise RunError("not_found")
+        status = str(job.get("status") or "").strip()
+        live = self._live_status(owner, job_id)
+        if (
+            isinstance(live, dict) and live.get("running") is True
+        ) or status not in _TERMINAL_JOB_STATUSES:
+            raise RunError("not_retryable")
+        try:
+            record = self.run_store.find_by_job(owner, job_id)
+        except Exception:
+            raise RunError("unavailable") from None
+        if not isinstance(record, dict):
+            raise RunError("not_retryable")
+        try:
+            (
+                task,
+                effort,
+                agent,
+                model_key,
+                _model,
+                explicit_agent,
+                explicit_model,
+                _working_dir,
+            ) = self._parse_stored_payload(record)
+        except RunError:
+            raise RunError("not_retryable") from None
+        intent = {
+            "task": task,
+            "effort": effort,
+            "agent": agent if explicit_agent else "",
+            "model": model_key if explicit_model else "",
+        }
+        return self._create_preview(
+            owner, self._prepare_payload(intent, force_catalog=True)
+        )
 
     def _parse_stored_payload(self, record) -> tuple:
         payload = record.get("payload")
@@ -512,6 +596,9 @@ class MiniAppTaskService:
             raise RunError("confirmation_unknown")
         if explicit_model and not model_key:
             raise RunError("confirmation_unknown")
+        working_dir = payload.get("working_dir")
+        if not isinstance(working_dir, str) or not working_dir.strip():
+            raise RunError("confirmation_unknown")
         model = None
         if model_key:
             try:
@@ -526,6 +613,7 @@ class MiniAppTaskService:
             model,
             explicit_agent,
             explicit_model,
+            working_dir,
         )
 
     def _revalidate_choices(
@@ -534,7 +622,10 @@ class MiniAppTaskService:
         explicit_agent: bool,
         model_key: str,
         explicit_model: bool,
+        working_dir: str = "",
     ) -> None:
+        if working_dir and working_dir != self._working_dir():
+            raise RunError("confirmation_changed")
         if explicit_agent:
             try:
                 current_agent = self._validate_agent(agent, force=True)
@@ -614,6 +705,7 @@ class MiniAppTaskService:
             model,
             explicit_agent,
             explicit_model,
+            working_dir,
         ) = self._parse_stored_payload(record)
         stored_reason = record.get("reason")
         if not isinstance(stored_reason, str):
@@ -622,7 +714,11 @@ class MiniAppTaskService:
             return self._reject_changed(token, owner)
         try:
             self._revalidate_choices(
-                agent, explicit_agent, model_key, explicit_model
+                agent,
+                explicit_agent,
+                model_key,
+                explicit_model,
+                working_dir,
             )
         except RunError as exc:
             if exc.code == "confirmation_changed":
@@ -658,6 +754,7 @@ class MiniAppTaskService:
                 agent=agent,
                 require_job=True,
                 strict_options=True,
+                directory=working_dir,
             )
         except TaskStartError:
             try:
@@ -705,13 +802,25 @@ class MiniAppTaskService:
             can_cancel = False
             cancel_requested = status == "cancel_requested"
         session_id = str(job.get("session_id") or "")
+        result_text, result_truncated = _sanitize_output(result_src, session_id)
+        error_text, error_truncated = _sanitize_output(
+            error_src, session_id, strip_traceback=True
+        )
+        retryable = False
+        if status in _TERMINAL_JOB_STATUSES:
+            try:
+                record = self.run_store.find_by_job(owner, job_id)
+            except Exception:
+                record = None
+            retryable = isinstance(record, dict)
         return {
             "id": job_id,
             "status": status,
-            "result": _sanitize_output(result_src, session_id),
-            "error": _sanitize_output(
-                error_src, session_id, strip_traceback=True
-            ),
+            "result": result_text,
+            "error": error_text,
+            "result_truncated": result_truncated,
+            "error_truncated": error_truncated,
+            "retryable": retryable,
             "can_cancel": can_cancel,
             "cancel_requested": cancel_requested,
         }
