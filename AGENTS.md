@@ -51,7 +51,7 @@ bash -n scripts/*.sh
 
 ### Versioning
 
-The product version is `0.2.0` (not `2.0`). Versions are kept in sync in
+The product version is `0.2.1` (not `2.0`). Versions are kept in sync in
 `pyproject.toml` and `src/matrix_alice/__init__.py` by `bump-my-version`
 (`~/.local/bin/bump-my-version`, config under `[tool.bumpversion]` in
 `pyproject.toml`; `allow_dirty = false`, `commit = false`, `tag = false`).
