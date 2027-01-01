@@ -134,8 +134,9 @@ class NodeBackgroundServiceTests(unittest.TestCase):
             messages = service.start(folder)
         unit = self.directory / ".config/systemd/user/matrix-node.service"
         text = unit.read_text(encoding="utf-8")
-        self.assertIn(f'ExecStart="{sys.executable}" -m matrix_alice node run', text)
-        self.assertIn(f"MATRIX_NODE_DIR={folder}", text)
+        # A unit file doubles the backslashes of a Windows path.
+        self.assertIn(f'ExecStart="{service._escape_unit(sys.executable)}" -m matrix_alice node run', text)
+        self.assertIn(f"MATRIX_NODE_DIR={service._escape_unit(str(folder))}", text)
         calls = [call.args[0] for call in run.call_args_list]
         self.assertIn(["systemctl", "--user", "daemon-reload"], calls)
         self.assertIn(["systemctl", "--user", "enable", "matrix-node.service"], calls)
@@ -149,6 +150,7 @@ class NodeBackgroundServiceTests(unittest.TestCase):
         folder = self.directory / "node"
         with patch.object(service.sys, "platform", "darwin"), \
                 patch("pathlib.Path.home", return_value=self.directory), \
+                patch.object(service.os, "getuid", return_value=501, create=True), \
                 patch.object(service.subprocess, "run", return_value=done) as run:
             service.start(folder)
         plist = self.directory / "Library/LaunchAgents/matrix.node.plist"
@@ -160,9 +162,7 @@ class NodeBackgroundServiceTests(unittest.TestCase):
         self.assertEqual(data["EnvironmentVariables"]["MATRIX_NODE_DIR"], str(folder))
         self.assertEqual(data["StandardOutPath"], str(folder / "node.log"))
         calls = [call.args[0] for call in run.call_args_list]
-        self.assertIn(
-            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist)], calls,
-        )
+        self.assertIn(["launchctl", "bootstrap", "gui/501", str(plist)], calls)
 
     def test_node_run_background_uses_the_service_instead_of_foreground(self):
         (self.directory / "config.json").write_text(
