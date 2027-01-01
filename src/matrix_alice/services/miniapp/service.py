@@ -29,7 +29,12 @@ from ..nodes import NodeError
 from ..telegram.panels import SPEAKER_COMMANDS, STYLES, VOICE_MODES
 from ..telegram.settings import AgentSettingsError
 from . import auth
-from .assets import ASSET_MANIFEST, ASSET_PREFIX, get_asset
+from .assets import (
+    ASSET_MANIFEST,
+    ASSET_PREFIX,
+    VERSIONED_ASSET_PREFIX,
+    get_asset,
+)
 from .screens import SCREENS, Screens, clean
 from .tasks import RunError
 
@@ -89,6 +94,7 @@ class Refused(Exception):
 
 def _page() -> tuple[bytes, str]:
     html = (_STATIC / "index.html").read_text(encoding="utf-8")
+    html = html.replace(ASSET_PREFIX, VERSIONED_ASSET_PREFIX)
     policy = (
         "default-src 'none'; "
         "script-src 'self' https://telegram.org; "

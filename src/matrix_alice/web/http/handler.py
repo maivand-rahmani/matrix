@@ -334,12 +334,19 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         app = getattr(self.application, "miniapp", None)
         return app if app is not None and app.url else None
 
-    def _send(self, status, body: bytes, content_type: str, headers=()):
-        """A Mini App answer: never cached, and no cross-origin headers."""
+    def _send(
+        self,
+        status,
+        body: bytes,
+        content_type: str,
+        headers=(),
+        cache_control: str = "no-store",
+    ):
+        """A Mini App answer with explicit caching and no cross-origin headers."""
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         for name, value in headers:
@@ -390,7 +397,12 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
                 status, error = 404, "not_found"
             else:
                 body, content_type = asset
-                self._send(200, body, content_type)
+                cache = (
+                    "public, max-age=31536000, immutable"
+                    if path.startswith(miniapp.VERSIONED_ASSET_PREFIX)
+                    else "no-store"
+                )
+                self._send(200, body, content_type, cache_control=cache)
                 return
         self._send(
             status,

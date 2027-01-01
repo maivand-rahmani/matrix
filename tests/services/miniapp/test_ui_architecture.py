@@ -118,8 +118,9 @@ class MiniAppAssetTests(unittest.TestCase):
     def test_index_uses_external_modules_and_strict_csp(self):
         html, policy = _page()
         page = html.decode("utf-8")
-        self.assertIn('<link rel="stylesheet" href="/app/assets/app/styles.css">', page)
-        self.assertIn('<script type="module" src="/app/assets/app/main.js"></script>', page)
+        prefix = assets.VERSIONED_ASSET_PREFIX
+        self.assertIn(f'<link rel="stylesheet" href="{prefix}app/styles.css">', page)
+        self.assertIn(f'<script type="module" src="{prefix}app/main.js"></script>', page)
         self.assertNotIn("/*app.css*/", page)
         self.assertNotIn("/*app.js*/", page)
         self.assertNotIn("<style", page)
@@ -149,12 +150,13 @@ class MiniAppAssetTests(unittest.TestCase):
 
     def test_get_asset_serves_manifest_bytes_and_rejects_unsafe_paths(self):
         for name, content_type in assets.ASSET_MANIFEST.items():
-            with self.subTest(name=name):
-                result = assets.get_asset(assets.ASSET_PREFIX + name)
-                self.assertIsNotNone(result)
-                body, kind = result
-                self.assertEqual(body, (_STATIC / name).read_bytes())
-                self.assertEqual(kind, content_type)
+            for prefix in (assets.ASSET_PREFIX, assets.VERSIONED_ASSET_PREFIX):
+                with self.subTest(name=name, prefix=prefix):
+                    result = assets.get_asset(prefix + name)
+                    self.assertIsNotNone(result)
+                    body, kind = result
+                    self.assertEqual(body, (_STATIC / name).read_bytes())
+                    self.assertEqual(kind, content_type)
 
         bad_paths = [
             None,

@@ -41,7 +41,7 @@ export function createTelegram(win = globalThis.window) {
     bindBackButton(handler) {
       if (since("6.1")) tg.BackButton.onClick(handler);
     },
-    setBackButton(visible) {
+    setBackButtonVisible(visible) {
       if (!since("6.1")) return;
       if (visible) tg.BackButton.show();
       else tg.BackButton.hide();

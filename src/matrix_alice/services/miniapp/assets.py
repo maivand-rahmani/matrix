@@ -10,8 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 from types import MappingProxyType
 
+from ... import __version__
+
 _STATIC = Path(__file__).with_name("static")
 ASSET_PREFIX = "/app/assets/"
+ASSET_VERSION = "v" + __version__
+VERSIONED_ASSET_PREFIX = ASSET_PREFIX + ASSET_VERSION + "/"
+_ASSET_PREFIXES = (VERSIONED_ASSET_PREFIX, ASSET_PREFIX)
 
 _JS = "text/javascript; charset=utf-8"
 _CSS = "text/css; charset=utf-8"
@@ -75,9 +80,15 @@ ASSET_MANIFEST = MappingProxyType({
 
 def get_asset(request_path: str) -> tuple[bytes, str] | None:
     """Return ``(body, content_type)`` for an exact manifest path, or None."""
-    if not isinstance(request_path, str) or not request_path.startswith(ASSET_PREFIX):
+    if not isinstance(request_path, str):
         return None
-    name = request_path[len(ASSET_PREFIX):]
+    prefix = next(
+        (item for item in _ASSET_PREFIXES if request_path.startswith(item)),
+        None,
+    )
+    if prefix is None:
+        return None
+    name = request_path[len(prefix):]
     if not name or any(ch in name for ch in ("\\", "%", "\x00", "?", "#")):
         return None
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):

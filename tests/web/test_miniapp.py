@@ -146,14 +146,28 @@ class MiniAppHandlerTests(unittest.TestCase):
             ("app/styles.css", "text/css; charset=utf-8"),
             ("shared/ui/kit.js", "text/javascript; charset=utf-8"),
         ):
-            with self.subTest(name=name):
-                status, headers, body = self.request(
-                    "GET", "/app/assets/" + name
-                )
-                self.assertEqual(status, 200)
-                self.assertEqual(body, (_STATIC / name).read_bytes())
-                self.assert_miniapp_headers(headers, content_type)
-                self.assertNotIn("Content-Security-Policy", headers)
+            for prefix in (
+                miniapp_assets.ASSET_PREFIX,
+                miniapp_assets.VERSIONED_ASSET_PREFIX,
+            ):
+                with self.subTest(name=name, prefix=prefix):
+                    status, headers, body = self.request(
+                        "GET", prefix + name
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertEqual(body, (_STATIC / name).read_bytes())
+                    if prefix == miniapp_assets.VERSIONED_ASSET_PREFIX:
+                        self.assertEqual(
+                            headers["Cache-Control"],
+                            "public, max-age=31536000, immutable",
+                        )
+                    else:
+                        self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertEqual(headers["Content-Type"], content_type)
+                    self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+                    self.assertEqual(headers["Referrer-Policy"], "no-referrer")
+                    self.assertNotIn("Access-Control-Allow-Origin", headers)
+                    self.assertNotIn("Content-Security-Policy", headers)
         self.assertEqual(app.calls, [])
 
     def test_asset_rejections_include_query_traversal_and_directories(self):

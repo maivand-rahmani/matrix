@@ -292,7 +292,9 @@ const tg = {
   initDataUnsafe: { user: { language_code: "en", first_name: "M" } },
   colorScheme: "light",
   ready() {}, expand() {}, onEvent() {}, close() {},
-  isVersionAtLeast() { return false; },
+  disableVerticalSwipes() {},
+  HapticFeedback: { notificationOccurred() {}, selectionChanged() {}, impactOccurred() {} },
+  isVersionAtLeast() { return true; },
   setHeaderColor() {}, setBackgroundColor() {}, setBottomBarColor() {},
   BackButton: { show() {}, hide() {}, onClick() {} },
 };
