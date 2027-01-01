@@ -13,7 +13,6 @@ from . import (
     __version__, config_commands, installation, shortcuts, terminal_commands, terminal_help,
     terminal_views,
 )
-from .config import load_settings
 from .integrations.yandex import DEFAULT_OUT, DEFAULT_QR
 from .terminal_ui import Style, clean, line, problem
 
@@ -35,6 +34,12 @@ MANAGEMENT = {
     "history": "what was changed and when",
     "help": "all management commands",
 }
+
+
+def load_settings():
+    from .config import load_settings as load
+
+    return load()
 
 
 def _run_manage(area: str, words: list) -> int:

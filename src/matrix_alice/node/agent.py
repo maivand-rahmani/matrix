@@ -20,8 +20,6 @@ import socket
 import subprocess
 import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -395,6 +393,10 @@ class Agent:
     # -- the network ------------------------------------------------------
 
     def _send(self, server: str, path: str, token: str, body: dict) -> dict:
+        # Only the worker talks HTTP; owner commands must not pay for it.
+        import urllib.error
+        import urllib.request
+
         headers = {"Content-Type": "application/json", "User-Agent": "matrix-node/1"}
         if token:
             headers["Authorization"] = f"Bearer {token}"

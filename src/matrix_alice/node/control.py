@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
@@ -15,6 +16,29 @@ def validate_destination(destination: str) -> str:
     if destination and not _DESTINATION.fullmatch(destination):
         raise ValueError("use an SSH host alias or user@host")
     return destination
+
+
+def _reuse_options() -> list[str]:
+    """Let one SSH login serve the next commands too, which skips the slow handshake.
+
+    The connection stays open for two minutes. Windows' OpenSSH cannot share one,
+    and ``MATRIX_SSH_REUSE=0`` turns this off.
+    """
+    folder = os.path.expanduser("~/.ssh")
+    path = os.path.join(folder, "matrix-%C")
+    # %C becomes 40 characters, ssh adds 17 more, and a socket path has a limit.
+    longest = len(os.fsencode(path)) - len("%C") + 40 + 17
+    if (os.name == "nt" or os.environ.get("MATRIX_SSH_REUSE") == "0"
+            or not os.path.isdir(folder) or longest > 103):
+        return []
+    return [
+        "-o", "ControlMaster=auto",
+        "-o", f"ControlPath={path}",
+        "-o", "ControlPersist=120",
+        # A connection that died, say while the computer slept, is dropped soon.
+        "-o", "ServerAliveInterval=5",
+        "-o", "ServerAliveCountMax=2",
+    ]
 
 
 def run_script(destination: str, script: str, arguments: list[str], env: dict) -> int:
@@ -52,7 +76,8 @@ def forward(destination: str, argv: list[str], *, tty: bool = False) -> int:
     try:
         use_tty = tty and sys.stdin.isatty() and sys.stdout.isatty()
         result = subprocess.run(
-            ["ssh", "-t" if use_tty else "-T", "--", destination, command], check=False,
+            ["ssh", "-t" if use_tty else "-T", *_reuse_options(), "--", destination, command],
+            check=False,
         )
         if result.returncode == 255:
             print(f"error: could not reach {destination} over SSH\n  try: ssh {destination}",

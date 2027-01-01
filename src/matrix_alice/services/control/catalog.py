@@ -33,3 +33,19 @@ TEXT_COMMANDS = (
     "search", "servers", "session", "sessions", "tasks", "templates", "uptime",
     "whoami",
 )
+
+
+# The pages of the Mini App, which the terminal can also read.
+SCREENS = (
+    "today",
+    "work",
+    "agents",
+    "system",
+    "settings",
+    "plan",
+    "weather",
+    "speaker",
+    "more",
+    "server",
+    "memory",
+)

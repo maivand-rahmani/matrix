@@ -14,6 +14,7 @@ from ...core.safety.redaction import redact_text
 from ...core.telegram.settings import SETTING_KEYS
 from ...integrations.weather.open_meteo import describe
 from ...observability import log
+from ..control.catalog import SCREENS
 from ..telegram.panels import (
     STYLES,
     VOICE_MODES,
@@ -22,19 +23,6 @@ from ..telegram.panels import (
     speaker_rejects,
 )
 
-SCREENS = (
-    "today",
-    "work",
-    "agents",
-    "system",
-    "settings",
-    "plan",
-    "weather",
-    "speaker",
-    "more",
-    "server",
-    "memory",
-)
 _REPEATING = ("daily", "weekdays", "weekly")
 # Stored statuses that still need a person to check what happened, mapped to
 # the status the Mini App reports.  Crash recovery moves an orphaned running

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import errno
-import http.client
 import json
 import os
 import subprocess
@@ -13,13 +12,24 @@ import time
 from collections import deque
 
 from . import installation, update_commands
-from .config import load_settings
-from .integrations.http.terminal import request
-from .services.control.catalog import OPERATIONS, TEXT_COMMANDS
-from .services.miniapp.screens import SCREENS
+from .services.control.catalog import OPERATIONS, SCREENS, TEXT_COMMANDS
 from .terminal_help import FIELDS, field_help, program_name
 from .terminal_ui import Style, clean, problem
 from .terminal_views import refusal, render
+
+
+# Imported when called: the settings and the HTTP stack are slow to load, and
+# most of what is typed (help, a forwarded command) needs neither.
+def load_settings():
+    from .config import load_settings as load
+
+    return load()
+
+
+def request(*args, **kwargs):
+    from .integrations.http.terminal import request as send
+
+    return send(*args, **kwargs)
 
 
 def _options(parser, *, inherited=False):
@@ -268,6 +278,8 @@ def _missing_token(prog: str) -> str:
 
 
 def _call(args, verb, payload):
+    import http.client  # before the try: its except clause needs the name
+
     prog = program_name()
     try:
         settings = load_settings()
