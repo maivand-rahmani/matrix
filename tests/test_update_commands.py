@@ -141,9 +141,40 @@ class ServerScriptTests(unittest.TestCase):
         self.git(self.upstream, "add", ".")
         self.git(self.upstream, "commit", "-m", text.strip("# \n"))
 
+    def fake(self, name, body):
+        """A stand-in system command for the script to find first on PATH."""
+        command = self.root / "bin" / name
+        command.parent.mkdir(exist_ok=True)
+        command.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+        command.chmod(0o755)
+
+    def fake_service(self, folder):
+        """A matrix-alice unit that dies on restart when the code says `broken`."""
+        state = self.root / "state"
+        state.write_text("active\n", encoding="utf-8")
+        self.fake("sudo", 'exec "$@"')
+        self.fake("systemctl", f"""
+case "$1" in
+  is-active) grep -qx active '{state}' ;;
+  show) echo '{folder}' ;;
+  restart)
+    if grep -q broken '{folder}/src/matrix_alice/cli.py'; then
+      echo failed > '{state}'; exit 1
+    fi
+    echo active > '{state}' ;;
+esac""")
+        return state
+
+    def server_with_compose_files(self):
+        folder = self.root / "server"
+        self.git(self.root, "clone", str(self.upstream), str(folder))
+        (folder / ".env").write_text("A=1\n", encoding="utf-8")
+        (folder / "compose.yaml").write_text("services: {}\n", encoding="utf-8")
+        return folder
+
     def script(self, action, folder):
         env = {
-            "PATH": os.environ["PATH"], "HOME": str(self.root),
+            "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}", "HOME": str(self.root),
             "MATRIX_REPO": str(self.upstream), "MATRIX_DIR": str(folder),
             "MATRIX_JSON": "1",
         }
@@ -180,3 +211,36 @@ class ServerScriptTests(unittest.TestCase):
         applied = self.script("apply", self.root / "nothing")
         self.assertEqual(applied.returncode, 1)
         self.assertIn("there is no Matrix", applied.stderr)
+
+    def test_a_version_that_does_not_start_is_rolled_back_and_restarted(self):
+        folder = self.root / "server"
+        self.git(self.root, "clone", str(self.upstream), str(folder))
+        before = self.git(folder, "rev-parse", "HEAD")
+        state = self.fake_service(folder)
+        self.commit("# broken\n")
+
+        applied = self.script("apply", folder)
+        self.assertEqual(applied.returncode, 1, applied.stderr)
+        self.assertIn("the previous one is back", applied.stderr)
+        self.assertEqual(self.git(folder, "rev-parse", "HEAD"), before)
+        self.assertEqual(state.read_text(encoding="utf-8"), "active\n")
+
+    def test_a_systemd_checkout_with_compose_files_is_not_taken_for_docker(self):
+        folder = self.server_with_compose_files()
+        self.fake_service(folder)
+        self.fake("docker", "echo container-id")
+        self.commit("# two\n")
+
+        applied = self.script("apply", folder)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertEqual(json.loads(applied.stdout)["mode"], "checkout")
+
+    def test_compose_files_without_a_container_are_a_plain_checkout(self):
+        folder = self.server_with_compose_files()
+        self.fake("systemctl", "exit 3")
+        self.fake("docker", "exit 0")
+        self.commit("# two\n")
+
+        applied = self.script("apply", folder)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+        self.assertEqual(json.loads(applied.stdout)["mode"], "checkout")

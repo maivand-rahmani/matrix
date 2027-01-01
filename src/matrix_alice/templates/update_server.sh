@@ -54,6 +54,18 @@ unit_dir() {
   systemctl show matrix-alice -p WorkingDirectory --value 2>/dev/null || true
 }
 
+runs_from_unit() { [ "$(unit_dir)" -ef "$1" ]; }
+
+# The compose file is part of the repository; only a container shows it is used.
+compose_deployed() {
+  [ -f "$DIR/.env" ] && [ -f "$DIR/compose.yaml" ] || return 1
+  command -v docker >/dev/null 2>&1 || return 1
+  local containers
+  containers="$(cd "$DIR" && docker compose ps -a -q app 2>/dev/null)" ||
+    die "cannot ask Docker what runs from $DIR" "start Docker, or run as a user who may use it"
+  [ -n "$containers" ]
+}
+
 container_dir() {
   command -v docker >/dev/null 2>&1 || return 0
   local dir
@@ -94,7 +106,7 @@ find_server() {
     "set MATRIX_DIR to its folder and run again"
   has_code "$DIR" || die "there is no Matrix in $DIR" "set MATRIX_DIR to its folder"
   if [ -e "$DIR/.git" ]; then
-    if [ -f "$DIR/.env" ] && [ -f "$DIR/compose.yaml" ] && command -v docker >/dev/null 2>&1; then
+    if ! runs_from_unit "$DIR" && compose_deployed; then
       KIND="docker"
     else
       KIND="checkout"
@@ -150,7 +162,6 @@ update_docker() {
 }
 
 restart_unit() {
-  [ -n "$(unit_dir)" ] || return 0
   as_root
   $SUDO systemctl restart matrix-alice || return 1
   sleep 2
@@ -159,19 +170,25 @@ restart_unit() {
 
 update_checkout() {
   clean_tree
-  local before
+  local before unit=""
+  # Asked now: a new version that fails leaves the service inactive.
+  if runs_from_unit "$DIR"; then unit=1; fi
   before="$(git -C "$DIR" rev-parse HEAD)"
   git -C "$DIR" fetch --quiet "$REPO" "$REF" || die "could not download the update"
   git -C "$DIR" merge --quiet --ff-only FETCH_HEAD ||
     die "$DIR has its own commits, so it cannot be fast-forwarded" "update that checkout by hand"
-  if ! restart_unit; then
-    git -C "$DIR" reset --quiet --keep "$before"
-    restart_unit || true
-    die "the new version did not start; the previous one is back" "journalctl -u matrix-alice -n 50"
+  if [ -z "$unit" ]; then
+    [ "$(git -C "$DIR" rev-parse HEAD)" = "$before" ] ||
+      printf '  Restart the server to use the new code.\n'
+    return 0
   fi
-  if [ -z "$(unit_dir)" ] && [ "$(git -C "$DIR" rev-parse HEAD)" != "$before" ]; then
-    printf '  Restart the server to use the new code.\n'
-  fi
+  restart_unit && return 0
+  git -C "$DIR" reset --quiet --keep "$before"
+  # Repeated failures can hit systemd's start limit.
+  $SUDO systemctl reset-failed matrix-alice 2>/dev/null || true
+  restart_unit ||
+    die "neither the new version nor the previous one started" "journalctl -u matrix-alice -n 50"
+  die "the new version did not start; the previous one is back" "journalctl -u matrix-alice -n 50"
 }
 
 svc_up() { $SUDO sudo -u deploy bash -c "cd '$DIR' && exec '$SVC' up matrix-alice"; }
