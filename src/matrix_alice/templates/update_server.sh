@@ -383,7 +383,8 @@ main() {
       fi
       ;;
   esac
-  "update_$KIND"
+  # Anything started here must not hold the pipe that carries the answer.
+  "update_$KIND" 3>&-
   local now
   now="$(installed_commit)"
   if [ "$now" = "$current" ] && [ "${MATRIX_FORCE:-}" != 1 ]; then
