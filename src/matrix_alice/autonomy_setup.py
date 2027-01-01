@@ -73,7 +73,9 @@ def build_autonomy(
 
     def owner() -> str:
         chat = getattr(brain, "owner_chat", lambda: "")()
-        return f"tg:{chat}" if chat else ""
+        if chat:
+            return f"tg:{chat.removeprefix('tg:')}"
+        return "cli" if settings.cli_token else ""
 
     def send(user_id, text, buttons=None) -> bool:
         if telegram is None:

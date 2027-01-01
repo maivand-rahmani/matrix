@@ -1392,7 +1392,7 @@ class TelegramCommandRouter:
         return self._dispatch_command(ctx, cmd)
 
     def _dispatch_command(
-        self, ctx: TelegramContext, cmd: Command, *, raw_text: str = ""
+        self, ctx: TelegramContext, cmd: Command, *, raw_text: str = "", render_usage: bool = True
     ) -> TelegramReply:
         canonical = resolve_alias(cmd.name)
         spec = find_spec(canonical)
@@ -1440,7 +1440,7 @@ class TelegramCommandRouter:
             reply._result = "error"
         if reply is None:
             return TelegramReply(text="", suppress_reply=True)
-        if str(reply.text or "").startswith("Использование:") and not reply.buttons:
+        if render_usage and str(reply.text or "").startswith("Использование:") and not reply.buttons:
             return self._instead_of_usage(ctx, canonical, reply)
         return reply
 

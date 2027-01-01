@@ -16,7 +16,8 @@ class SetupTests(unittest.TestCase):
             created = init_project(root)
             env = os.path.join(root, ".env")
             self.assertIn(env, created)
-            self.assertEqual(os.stat(env).st_mode & 0o777, 0o600)
+            if os.name == "posix":
+                self.assertEqual(os.stat(env).st_mode & 0o777, 0o600)
             self.assertTrue(os.path.exists(f"{root}/data/workspace/SERVERS.md"))
             with open(env, "w") as handle:
                 handle.write("MINE=1\n")

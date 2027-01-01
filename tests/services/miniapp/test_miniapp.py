@@ -285,7 +285,7 @@ class ErrorLoggingTests(unittest.TestCase):
             raise RuntimeError(self.MARKER)
 
         app._do_task = fail
-        with patch("matrix_alice.services.miniapp.service.log") as logged:
+        with patch("matrix_alice.services.miniapp.operations.log") as logged:
             status, body = call_handle(
                 app, 100, screen="weather", verb="task.add", args={"text": "x"}
             )

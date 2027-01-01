@@ -486,6 +486,8 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         # A refused request may leave its body unread.
         self.close_connection = status >= 400
         self._respond(payload, status)
+        if path == api.CLI_STOP_PATH and status == 200 and payload.get("status") == "stopping":
+            self.server.shutdown()
 
     def _do_POST(self):
         raw = urlsplit(self.path)

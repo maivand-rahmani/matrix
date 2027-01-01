@@ -12,6 +12,7 @@ __pycache__/
 *.sqlite3-shm
 .env
 .venv/
+*.egg-info/
 .coverage
 data/
 

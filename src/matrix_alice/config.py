@@ -316,6 +316,7 @@ class Settings:
     nodes_enabled: bool = True
     nodes_allow_public: bool = False  # device API reachable through a proxy
     api_token: str = ""  # for the channel and event API; empty: API off
+    cli_token: str = ""  # separate loopback-only owner access
     runtime_enabled: bool = True
 
     # Webhook listener
@@ -693,5 +694,8 @@ def load_settings() -> Settings:
         nodes_enabled=_env_bool("NODES_ENABLED", True),
         nodes_allow_public=_env_bool("NODES_ALLOW_PUBLIC", False),
         api_token=os.environ.get("MATRIX_API_TOKEN", "").strip(),
+        cli_token=os.environ.get("MATRIX_CLI_TOKEN", "").strip(),
         runtime_enabled=_env_bool("RUNTIME_ENABLED", True),
+        host=os.environ.get("BIND_ADDRESS", "127.0.0.1").strip() or "127.0.0.1",
+        port=_env_int("PORT", 8080),
     )

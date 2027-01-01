@@ -1,12 +1,14 @@
-"""Command-line entry point: webhook server and Yandex helper commands."""
+"""Command-line entry point for Matrix setup, administration, and runtime control."""
 
 from __future__ import annotations
 
 import argparse
 import getpass
 import json
+import os
 import sys
 
+from . import __version__, config_commands, terminal_commands
 from .config import load_settings
 from .integrations.yandex import DEFAULT_OUT, DEFAULT_QR
 
@@ -74,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="matrix-alice",
         description="Matrix Alice: Yandex Station voice assistant backed by OpenCode.",
     )
+    parser.add_argument("--env-file", help="load settings from this dotenv file before running")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     serve = sub.add_parser("serve", help="run the webhook server (default)")
@@ -96,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
     test_speech.add_argument("--station", default=None)
 
     login = sub.add_parser("login", help="one-time QR login for a Yandex x-token")
-    login.add_argument("--out", default=DEFAULT_OUT, help="where to save the x-token")
+    login.add_argument("--out", help="where to save the x-token (defaults to YANDEX_X_TOKEN_PATH if set)")
     login.add_argument("--qr", default=DEFAULT_QR, help="where to save the QR image")
     login.add_argument("--no-open", action="store_true", help="do not open the QR image")
 
@@ -105,6 +109,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     init = sub.add_parser("init", help="create .env and your workspace files")
     init.add_argument("folder", nargs="?", default=".")
+    init.add_argument("--native", action="store_true", help="configure a native, headless install")
+
+    onboard = sub.add_parser("onboard", help="initialize a native, headless installation")
+    onboard.add_argument("folder", nargs="?", default=".")
+    onboard.set_defaults(native=True)
 
     sub.add_parser("doctor", help="check the settings and what is reachable")
 
@@ -112,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
         area = sub.add_parser(name, help=about, add_help=False)
         area.add_argument("words", nargs=argparse.REMAINDER)
 
-    node = sub.add_parser("node", help="run this computer as a Matrix Node")
+    node = sub.add_parser("node", help="run a Matrix Node or manage paired devices")
     node_sub = node.add_subparsers(dest="node_action", required=True)
     start = node_sub.add_parser(
         "start", help="secondary mode: pair with your main Matrix and wait for its jobs"
@@ -135,7 +144,12 @@ def build_parser() -> argparse.ArgumentParser:
         change = node_sub.add_parser(word, help=f"{word} something on this device")
         change.add_argument("what", choices=("shell", "opencode", "read", "write", "command"))
         change.add_argument("value", nargs="?", default="", help="folder, or NAME=command")
-    node_sub.add_parser("status", help="show the server and what this device allows")
+    status = node_sub.add_parser("status", help="show the server and what this device allows")
+    status.add_argument("--json", action="store_true", help="emit a JSON object")
+
+    terminal_commands.register_node(node_sub)
+    terminal_commands.register(sub)
+    config_commands.register(sub)
 
     return parser
 
@@ -143,9 +157,12 @@ def build_parser() -> argparse.ArgumentParser:
 def _run_init(args) -> int:
     from .setup_commands import init_project
 
-    created = init_project(args.folder)
+    created = init_project(args.folder, native=args.native)
     print("\n".join(f"created {path}" for path in created) or "nothing to create")
-    print("Now fill in .env and data/workspace/*.md, then run `doctor`.")
+    if args.native:
+        print("Set a model provider, then run `matrix-alice --env-file PATH runtime start`.")
+    else:
+        print("Now fill in .env and data/workspace/*.md, then run `doctor`.")
     return 0
 
 
@@ -169,9 +186,14 @@ def _run_node(args) -> int:
             return 0
         if args.node_action == "status":
             config = agent.load()
-            print(f"server: {config.get('server') or 'not joined'}")
-            print(f"name: {config.get('name') or '-'}")
-            print("this device offers: " + ", ".join(offered(config.get("allow") or {})))
+            capabilities = offered(config.get("allow") or {})
+            if args.json:
+                print(json.dumps({"server": config.get("server"), "name": config.get("name"),
+                                  "capabilities": capabilities}, ensure_ascii=False))
+            else:
+                print(f"server: {config.get('server') or 'not joined'}")
+                print(f"name: {config.get('name') or '-'}")
+                print("this device offers: " + ", ".join(capabilities))
             return 0
         if args.node_action in ("start", "join"):
             for what, value in (
@@ -287,6 +309,29 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    previous = {}
+    if args.env_file and args.command != "config":
+        try:
+            values = config_commands.read(args.env_file)
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        previous = {
+            key: value for key, value in values.items()
+            if key not in os.environ and value is not None
+        }
+        os.environ.update(previous)
+    try:
+        return _dispatch(args, parser)
+    finally:
+        for key in previous:
+            os.environ.pop(key, None)
+
+
+def _dispatch(args, parser) -> int:
+    if hasattr(args, "terminal_handler"):
+        return terminal_commands.run(args)
+
     if args.command in (None, "serve"):
         settings = load_settings()
         changes = {}
@@ -301,7 +346,7 @@ def main(argv=None) -> int:
         run_server(settings)
         return 0
 
-    if args.command == "init":
+    if args.command in ("init", "onboard"):
         return _run_init(args)
 
     if args.command in MANAGEMENT:
@@ -322,7 +367,7 @@ def main(argv=None) -> int:
     if args.command == "login":
         from .integrations.yandex import login
 
-        return login(args.out, args.qr, args.no_open)
+        return login(args.out or os.environ.get("YANDEX_X_TOKEN_PATH") or DEFAULT_OUT, args.qr, args.no_open)
 
     parser.print_help()
     return 2

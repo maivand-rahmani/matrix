@@ -20,6 +20,8 @@ cd matrix
 Обновление, второй компьютер и установка через ИИ-агента:
 [`docs/install.md`](docs/install.md). Страница о проекте: [`apps/web/`](apps/web/README.md) — исходники на Blood и статическая сборка в `apps/web/dist`.
 
+For the native terminal workflow, see the [Matrix CLI guide](docs/cli.md).
+
 ## Что он умеет
 
 - помнить вас, ставить напоминания, вести список дел, читать веб-страницы;

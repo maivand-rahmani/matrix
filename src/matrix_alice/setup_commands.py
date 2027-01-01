@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 from .brain_setup import build_calendar, build_mailbox
@@ -20,7 +21,7 @@ MISSING = "missing"  # the assistant will not work without it
 OFF = "off"  # an optional part is not set up
 
 
-def init_project(folder: str) -> list[str]:
+def init_project(folder: str, *, native=False) -> list[str]:
     """Create ``.env`` and ``data/workspace``; existing files are left alone."""
     root = Path(folder)
     done: list[str] = []
@@ -30,6 +31,14 @@ def init_project(folder: str) -> list[str]:
         if hasattr(os, "getuid"):
             text = text.replace("PUID=1000", f"PUID={os.getuid()}")
             text = text.replace("PGID=1000", f"PGID={os.getgid()}")
+        if native:
+            data = (root / "data").resolve().as_posix().replace("'", "\\'")
+            text = text.replace("/data/matrix.sqlite3", f"'{data}/matrix.sqlite3'")
+            text = text.replace("/data/yandex-session.json", f"'{data}/yandex-session.json'")
+            text = text.replace("http://host.docker.internal:4096", "http://127.0.0.1:4096")
+            text = text.replace("TELEGRAM_BRIDGE_ENABLED=1", "TELEGRAM_BRIDGE_ENABLED=0")
+            text += f"\nYANDEX_X_TOKEN_PATH='{data}/yandex-x-token'\n"
+            text += f"MATRIX_CLI_TOKEN={secrets.token_urlsafe(32)}\n"
         root.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(env, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as handle:

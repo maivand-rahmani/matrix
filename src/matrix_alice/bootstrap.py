@@ -68,6 +68,7 @@ from .services.nodes import NodeService
 from .services.metrics import MetricsService
 from .services.miniapp import MiniApp
 from .services.miniapp.tasks import MiniAppTaskService
+from .services.miniapp.terminal import TerminalControl
 from .services.notifications import NotificationService
 from .services.personal import DigestService, PersonalService, SchedulerService
 from .services.preferences import PreferenceService
@@ -132,6 +133,7 @@ class Application:
     nodes: object | None = None
     extensions: object | None = None
     miniapp: MiniApp | None = None
+    terminal: TerminalControl | None = None
     work_monitor: WorkMonitor | None = None
     scheduler: SchedulerService | None = None
     watchdog: HealthWatchdog | None = None
@@ -1051,8 +1053,8 @@ def build_application(settings: Settings | None = None) -> Application:
         owner=lambda: owner_user_id(settings),
     )
 
-    miniapp = None
-    if telegram_token:
+    miniapp = terminal = None
+    if telegram_token or settings.cli_token:
         run_store = None
         if db is not None:
             try:
@@ -1070,10 +1072,16 @@ def build_application(settings: Settings | None = None) -> Application:
         )
         if nodes_service is not None:
             nodes_service.on_job_finished = run_service.on_node_job_finished
-        miniapp = MiniApp(
-            telegram_router, settings, telegram_token, tasks=run_service
-        )
-        telegram_router.miniapp = miniapp
+        if settings.cli_token:
+            terminal = TerminalControl(
+                telegram_router, settings, owner=lambda: owner_user_id(settings),
+                tasks=run_service, watch=getattr(brain, "watch", None),
+            )
+        if telegram_token:
+            miniapp = MiniApp(
+                telegram_router, settings, telegram_token, tasks=run_service
+            )
+            telegram_router.miniapp = miniapp
 
     def _on_telegram_message(user_id, text):
         return telegram_on_message(conversation, registry, user_id, text)
@@ -1157,6 +1165,7 @@ def build_application(settings: Settings | None = None) -> Application:
         nodes=nodes_service,
         extensions=extensions,
         miniapp=miniapp,
+        terminal=terminal,
     )
 
 
@@ -1165,4 +1174,7 @@ def run_server(settings: Settings | None = None):
     application = build_application(settings)
     application.start_background()
     log(f"matrix-alice starting on {settings.host}:{settings.port}")
-    serve_forever(application, settings.host, settings.port)
+    try:
+        serve_forever(application, settings.host, settings.port)
+    finally:
+        application.stop_background()

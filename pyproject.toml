@@ -7,9 +7,14 @@ name = "matrix-alice"
 version = "0.2.4"
 description = "Yandex Station voice assistant backed by OpenCode"
 requires-python = ">=3.10"
-dependencies = ["requests>=2.28"]
+dependencies = [
+    "requests>=2.28",
+    "python-dotenv>=1.0",
+    "tzdata>=2024.1; sys_platform == 'win32'",
+]
 
 [project.scripts]
+matrix = "matrix_alice.cli:main"
 matrix-alice = "matrix_alice.cli:main"
 
 [tool.setuptools]

@@ -49,6 +49,8 @@ class ConfigTests(unittest.TestCase):
 
     def test_load_settings_from_environment(self):
         env = {
+            "PORT": "8042",
+            "BIND_ADDRESS": "127.0.0.2",
             "YANDEX_STATION_DEVICE_ID": "station-1",
             "YANDEX_X_TOKEN_PATH": "/x/token",
             "YANDEX_SESSION_PATH": "/x/session.json",
@@ -83,6 +85,7 @@ class ConfigTests(unittest.TestCase):
         }
         with patch.dict(os.environ, env, clear=True):
             settings = load_settings()
+        self.assertEqual((settings.host, settings.port), ("127.0.0.2", 8042))
         self.assertEqual(settings.yandex_station_id, "station-1")
         self.assertEqual(settings.yandex_x_token_path, "/x/token")
         self.assertEqual(settings.yandex_session_path, "/x/session.json")

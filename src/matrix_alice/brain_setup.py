@@ -150,6 +150,12 @@ def build_brain(
             or owners[0].strip()
         )
 
+    def watch_owner() -> str:
+        chat = owner_chat()
+        if chat and (telegram or settings.cli_token):
+            return f"tg:{chat.removeprefix('tg:')}"
+        return "cli" if settings.cli_token else ""
+
     def allowed(user_id: str) -> bool:
         # The chat's own /notify settings hold for the agent's messages too.
         if policy is None:
@@ -163,7 +169,7 @@ def build_brain(
         settings,
         brain=brain,
         send=send_markdown,
-        user_id=lambda: f"tg:{owner_chat()}" if telegram and owner_chat() else "",
+        user_id=watch_owner,
         workspace=workspace,
         mailbox=mailbox,
         calendar=calendar,

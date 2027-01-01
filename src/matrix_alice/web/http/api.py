@@ -7,15 +7,18 @@ from __future__ import annotations
 
 import hmac
 import json
+from ipaddress import ip_address
 import threading
 import time
 
+from ... import __version__
 from ...core.nodes import private_address
+from ...integrations.http.terminal import CLI_PATH, CLI_STOP_PATH
 from ...observability import log
 from ...services.brain import BrainRequest
 from ...services.nodes import NodeError
 
-PREFIXES = ("/node/v1/", "/channel/v1/", "/events/v1")
+PREFIXES = ("/node/v1/", "/channel/v1/", "/events/v1", CLI_PATH)
 MAX_BODY = 8 * 1024 * 1024
 MAX_FAILURES = 10
 FAILURE_WINDOW_SEC = 600.0
@@ -74,6 +77,11 @@ def handle(application, path: str, headers, ip: str, read) -> tuple[int, dict]:
     if length > MAX_BODY or length < 0:
         return 413, {"error": "too large"}
 
+    if path in (CLI_PATH, CLI_STOP_PATH):
+        if length > 32 * 1024:
+            return 413, {"error": "too large"}
+        return _cli(application, path, headers, ip, lambda: read(length))
+
     if path.startswith("/node/v1/"):
         nodes = getattr(application, "nodes", None)
         if nodes is None:
@@ -123,18 +131,71 @@ def handle(application, path: str, headers, ip: str, read) -> tuple[int, dict]:
     if data is None:
         return 400, {"error": "bad json"}
     if path == "/events/v1":
-        autonomy = getattr(application, "autonomy", None)
-        kind = str(data.get("type") or "").strip()[:60]
-        if autonomy is None or not kind:
-            return 400, {"error": "type is required"}
-        number = autonomy.publish(
-            f"api.{kind}", str(data.get("subject") or "")[:500], data.get("payload") or {},
-            key=f"api:{data['key']}" if data.get("key") else "", source="api", untrusted=True,
-        )
-        return 200, {"id": number, "duplicate": not number}
+        return _publish_event(application, data)
     if path == "/channel/v1/message":
         return _message(application, data)
     return 404, {"error": "unknown path"}
+
+
+def _cli(application, path, headers, ip, read) -> tuple[int, dict]:
+    try:
+        loopback = ip_address(ip).is_loopback
+    except ValueError:
+        loopback = False
+    forwarded = any(
+        name in headers for name in ("Forwarded", "X-Forwarded-For", "X-Real-IP", "Origin")
+    )
+    if not loopback or forwarded:
+        return 403, {"error": "the CLI API requires a direct loopback connection"}
+    token = application.settings.cli_token
+    terminal = getattr(application, "terminal", None)
+    if not token or token == application.settings.api_token or terminal is None:
+        return 404, {"error": "set a separate MATRIX_CLI_TOKEN on the server"}
+    if not hmac.compare_digest(_bearer(headers).encode(), token.encode()):
+        _failed(ip)
+        return 401, {"error": "bad CLI token"}
+    if headers.get("Transfer-Encoding"):
+        return 400, {"error": "bad request framing"}
+    data = _json(read())
+    if data is None:
+        return 400, {"error": "bad json"}
+    verb = data.get("verb")
+    if verb == "runtime.status":
+        return 200, {"ok": True, "status": "running", "version": __version__}
+    if path == CLI_STOP_PATH and verb == "runtime.stop":
+        return 200, {"ok": True, "status": "stopping"}
+    if verb == "chat.cancel":
+        brain = getattr(application, "brain", None)
+        if brain is None:
+            return 503, {"error": "the agent is off"}
+        return 200, {"ok": True, "cancelled": brain.cancel(terminal.owner())}
+    if verb == "chat":
+        args = data.get("args")
+        if not isinstance(args, dict):
+            return 400, {"error": "bad_request"}
+        return _message(application, {"text": args.get("text")}, owner=terminal.owner(), channel="cli")
+    if verb == "events.publish":
+        args = data.get("args")
+        if not isinstance(args, dict):
+            return 400, {"error": "bad_request"}
+        return _publish_event(application, args)
+    try:
+        return terminal.run(data)
+    except Exception as exc:
+        log("terminal action failed", type(exc).__name__)
+        return 500, {"error": "failed"}
+
+
+def _publish_event(application, data) -> tuple[int, dict]:
+    autonomy = getattr(application, "autonomy", None)
+    kind = str(data.get("type") or "").strip()[:60]
+    if autonomy is None or not kind:
+        return 400, {"error": "type is required"}
+    number = autonomy.publish(
+        f"api.{kind}", str(data.get("subject") or "")[:500], data.get("payload") or {},
+        key=f"api:{data['key']}" if data.get("key") else "", source="api", untrusted=True,
+    )
+    return 200, {"id": number, "duplicate": not number}
 
 
 def _json(raw: bytes) -> dict | None:
@@ -145,14 +206,16 @@ def _json(raw: bytes) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _message(application, data) -> tuple[int, dict]:
+def _message(application, data, *, owner=None, channel="api") -> tuple[int, dict]:
     brain = getattr(application, "brain", None)
     text = str(data.get("text") or "").strip()[:8000]
     if brain is None or not brain.available:
         return 503, {"error": "the agent is off"}
     if not text:
         return 400, {"error": "text is required"}
-    chat = brain.owner_chat()
+    if owner is None:
+        chat = brain.owner_chat()
+        owner = f"tg:{chat}" if chat else "api:owner"
     done = threading.Event()
     replies: list = []
 
@@ -162,8 +225,8 @@ def _message(application, data) -> tuple[int, dict]:
 
     brain.submit(
         BrainRequest(
-            user_id=f"tg:{chat}" if chat else "api:owner",
-            channel="api", text=text, on_reply=on_reply,
+            user_id=owner,
+            channel=channel, text=text, on_reply=on_reply,
             untrusted=data.get("untrusted") is True,
         )
     )
