@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import posixpath
 import time
 from urllib.parse import quote
 
@@ -483,6 +484,67 @@ class OpenCodeClient:
                 return items
             return []
         return payload if isinstance(payload, list) else []
+
+    def list_directory(self, path, timeout=20):
+        """List subdirectories below ``path`` through ``GET /api/fs/list``.
+
+        OpenCode returns entry paths relative to ``location.directory`` (often
+        the project root, with ``../`` for paths outside it).  This method
+        resolves them to absolute POSIX paths and keeps directories only.
+        A missing path (HTTP 404) raises :class:`FileNotFoundError`.
+        """
+        requested = str(path or "")
+        try:
+            _, payload = self.request(
+                "GET",
+                "/api/fs/list?path=" + quote(requested, safe=""),
+                timeout=timeout,
+                retry_safe=True,
+            )
+        except Exception as exc:
+            if error_status(exc) == 404:
+                raise FileNotFoundError(requested) from None
+            raise
+        if not isinstance(payload, dict):
+            raise ValueError("directory list malformed")
+        location = payload.get("location")
+        base = ""
+        if isinstance(location, dict):
+            raw_base = location.get("directory")
+            if isinstance(raw_base, str):
+                base = raw_base.strip()
+        if not base or not base.startswith("/"):
+            base = requested if requested.startswith("/") else "/"
+        base = posixpath.normpath(base)
+        if not base.startswith("/"):
+            base = "/" + base.lstrip("/")
+        rows = payload.get("data")
+        if not isinstance(rows, list):
+            raise ValueError("directory list malformed")
+        entries = []
+        seen = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            kind = str(row.get("type") or "").strip().lower()
+            if kind not in ("directory", "dir"):
+                continue
+            raw = row.get("path")
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            raw = raw.strip()
+            candidate = (
+                raw
+                if raw.startswith("/")
+                else posixpath.join(base, raw)
+            )
+            candidate = posixpath.normpath(candidate)
+            if not candidate.startswith("/") or candidate in seen:
+                continue
+            seen.add(candidate)
+            entries.append(candidate)
+        entries.sort(key=lambda item: (posixpath.basename(item).casefold(), item))
+        return {"directory": base, "entries": entries}
 
     # -- context management ---------------------------------------------
 

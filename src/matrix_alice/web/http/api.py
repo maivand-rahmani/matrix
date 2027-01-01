@@ -102,7 +102,7 @@ def handle(application, path: str, headers, ip: str, read) -> tuple[int, dict]:
         if path == "/node/v1/poll":
             return 200, nodes.poll(
                 node, capabilities=data.get("capabilities"), info=data.get("info"),
-                running=data.get("running") or (),
+                running=data.get("running") or (), wait=data.get("wait") or 0,
             )
         if path == "/node/v1/result":
             accepted = nodes.result(

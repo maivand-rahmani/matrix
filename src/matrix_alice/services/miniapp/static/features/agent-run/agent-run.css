@@ -69,3 +69,29 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 .unresolved-status{font-weight:600}
 .unresolved-status.orange{color:var(--orange)}
 .unresolved-status.gray{color:var(--hint)}
+
+.agent-target-offline{color:var(--orange)}
+.agent-dir-field{display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:0 12px;margin-top:8px;transition:border-color .18s,box-shadow .18s}
+.agent-dir-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.agent-dir-field>svg{width:18px;height:18px;color:var(--hint);flex:none}
+.agent-dir-input{flex:1;min-width:0;padding:11px 0;font:500 13px/1.45 var(--mono);color:var(--ink);background:none;user-select:text}
+.agent-dir-input:focus-visible{outline:none}
+.agent-dir-input::placeholder{color:var(--faint)}
+.agent-browse{margin-top:8px}
+.agent-browse-block{display:flex;flex-direction:column;gap:6px}
+.agent-browse .agent-help{margin-top:0}
+.agent-browse-label{margin-bottom:0}
+.agent-dir-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.agent-dir-item{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 11px;border-top:1px solid var(--line);color:var(--ink);background:transparent}
+.agent-dir-item:first-child{border-top:0}
+.agent-dir-item:active,.agent-dir-item:hover{background:var(--surface-2)}
+.agent-dir-item>svg{width:16px;height:16px;color:var(--hint);flex:none}
+.agent-dir-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.agent-dir-name{display:block;font-size:13.5px;font-weight:550;line-height:1.35;overflow-wrap:anywhere}
+.agent-dir-path{display:block;font:500 10.5px/1.4 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+.agent-browse .agent-loading{padding:2px 2px 0}
+.agent-browse .callout{padding:9px 11px}
+.agent-browse .callout .btn{margin-top:7px}
+.agent-effort-grid{margin-top:8px}
+.agent-effort-grid .choice-item{min-height:40px;justify-content:center;text-align:center}
+.agent-effort-grid .choice-item.on{border-color:var(--accent-line);background:var(--accent-soft);color:var(--red-text)}

@@ -31,6 +31,7 @@ from ..core.nodes import (
     FILES_WRITE,
     MAX_ARTIFACT_BYTES,
     MAX_RESULT_CHARS,
+    NODE_PROTOCOL,
     OPENCODE,
     READ_ONLY,
     SHELL,
@@ -40,9 +41,11 @@ from ..core.nodes import (
 )
 
 POLL_SEC = 5.0
+POLL_WAIT_SEC = 20.0
 MAX_BACKOFF_SEC = 120.0
 MAX_PARALLEL = 2
 MAX_TEXT_BYTES = 100_000
+MAX_DIR_ENTRIES = 200
 REMEMBERED_JOBS = 500
 
 DEFAULT_ALLOW = {
@@ -114,6 +117,91 @@ def system_info() -> dict:
     return info
 
 
+def node_info(allow: dict) -> dict:
+    """Information sent with every poll, including the node protocol marker."""
+    info = system_info()
+    info["protocol"] = str(NODE_PROTOCOL)
+    info["opencode_dir"] = str(allow.get("opencode_dir") or Path.home())
+    return info
+
+
+def _resolve_dir(allow: dict, raw) -> Path:
+    if raw is not None and not isinstance(raw, str):
+        raise ValueError("folder path must be text")
+    text = "" if raw is None else raw.strip()
+    if not text:
+        text = str(allow.get("opencode_dir") or Path.home())
+    path = Path(text).expanduser()
+    if not path.is_absolute():
+        raise ValueError("give a full path")
+    return Path(os.path.abspath(str(path)))
+
+
+def directory_preview(allow: dict, raw) -> dict:
+    """Subdirectories of ``raw`` (or nearest existing parent + suggestions)."""
+    requested = _resolve_dir(allow, raw)
+    exists = requested.is_dir()
+    base = requested
+    missing = []
+    if not exists:
+        while not base.is_dir():
+            parent = base.parent
+            if parent == base:
+                break
+            missing.insert(0, base.name)
+            base = parent
+        if not base.is_dir():
+            raise ValueError("folder does not exist")
+    prefix = missing[0] if missing else ""
+    entries = []
+    suggestions = []
+    try:
+        children = sorted(
+            base.iterdir(), key=lambda item: (item.name.casefold(), item.name)
+        )
+    except OSError as exc:
+        raise ValueError("cannot read folder") from exc
+    for child in children:
+        try:
+            if not child.is_dir():
+                continue
+        except OSError:
+            continue
+        item = {"name": child.name, "path": str(child)}
+        if len(entries) < MAX_DIR_ENTRIES:
+            entries.append(item)
+        if (
+            not exists
+            and len(suggestions) < MAX_DIR_ENTRIES
+            and child.name.casefold().startswith(prefix.casefold())
+        ):
+            suggestions.append(item)
+    return {
+        "path": str(requested),
+        "exists": bool(exists),
+        "directory": str(base),
+        "entries": entries,
+        "suggestions": suggestions,
+    }
+
+
+def _option_text(value, label: str) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError(f"invalid {label}")
+    text = value.strip()
+    if not text:
+        return ""
+    if (
+        len(text) > 200
+        or text.startswith("-")
+        or any(ord(ch) < 32 or ord(ch) == 127 for ch in text)
+    ):
+        raise ValueError(f"invalid {label}")
+    return text
+
+
 def inside(path: str, folders: list) -> Path:
     """The resolved path, only if it lies within one of the allowed folders."""
     target = Path(str(path or "").strip()).expanduser()
@@ -147,8 +235,40 @@ class Runner:
         if capability == SHELL:
             return self._process(task, None, timeout, cancelled, shell=True)
         if capability == OPENCODE:
-            folder = self.allow.get("opencode_dir") or str(Path.home())
-            return self._process(["opencode", "run", task], folder, timeout, cancelled)
+            action = str(args.get("action") or "run")
+            if action == "list":
+                try:
+                    preview = directory_preview(self.allow, args.get("path"))
+                except Exception as exc:
+                    return False, str(exc) or type(exc).__name__, None
+                return True, json.dumps(preview, ensure_ascii=False), None
+            if action != "run":
+                return False, "unknown opencode action", None
+            try:
+                folder = _resolve_dir(self.allow, args.get("directory"))
+                if not folder.is_dir():
+                    return False, "working directory does not exist", None
+                command = ["opencode", "run"]
+                model = _option_text(args.get("model"), "model")
+                variant = _option_text(args.get("variant"), "variant")
+                if "#" in variant:
+                    raise ValueError("invalid variant")
+                if model:
+                    model_ref = model
+                    if variant and "#" not in model:
+                        model_ref = f"{model}#{variant}"
+                    command.extend(["--model", model_ref])
+                elif variant:
+                    return False, "variant requires a model", None
+                agent = _option_text(args.get("agent"), "agent")
+                if agent:
+                    command.extend(["--agent", agent])
+                if task.startswith("-"):
+                    command.append("--")
+                command.append(task)
+            except Exception as exc:
+                return False, str(exc) or type(exc).__name__, None
+            return self._process(command, str(folder), timeout, cancelled)
         command = (self.allow.get("commands") or {})[capability[len(COMMAND_PREFIX):]]
         return self._process(command, None, timeout, cancelled, shell=True)
 
@@ -220,6 +340,7 @@ class Agent:
         self.send = send or self._send
         self.running: dict[int, threading.Event] = {}
         self._lock = threading.Lock()
+        self._deliver_lock = threading.Lock()
         self._slots = threading.Semaphore(MAX_PARALLEL)
 
     # -- files ------------------------------------------------------------
@@ -328,29 +449,68 @@ class Agent:
                                           "token": answer["token"], "allow": allow})
         return name
 
-    def step(self) -> str:
-        """One heartbeat. Returns the device's status on the server."""
+    def _flush_outbox(
+        self, server=None, token=None, number=None, *, raise_errors=True
+    ) -> bool:
+        if server is None or token is None:
+            config = self.load()
+            server, token = config["server"], config["token"]
+        with self._deliver_lock:
+            pending = self._unsent()
+            if number is not None:
+                selected = (
+                    {number: pending[number]} if number in pending else {}
+                )
+            else:
+                selected = pending
+            for item_number, result in sorted(selected.items()):
+                try:
+                    self.send(
+                        server,
+                        "/node/v1/result",
+                        token,
+                        {"job": item_number, **result},
+                    )
+                except Exception:
+                    if raise_errors:
+                        raise
+                    return False
+                (self.folder / "outbox" / f"{item_number}.json").unlink(
+                    missing_ok=True
+                )
+        return True
+
+    def _step(self, *, wait: float = 0.0) -> dict:
         config = self.load()
         server, token = config["server"], config["token"]
         allow = {**DEFAULT_ALLOW, **(config.get("allow") or {})}
-        for number, result in sorted(self._unsent().items()):
-            self.send(server, "/node/v1/result", token, {"job": number, **result})
-            (self.folder / "outbox" / f"{number}.json").unlink(missing_ok=True)
+        self._flush_outbox(server, token, raise_errors=True)
         # A job is written to the outbox before it leaves ``running``, so reading
         # in this order never loses sight of one.
         with self._lock:
             running = set(self.running)
         running = sorted(running | set(self._unsent()))
-        answer = self.send(server, "/node/v1/poll", token, {
-            "capabilities": offered(allow), "info": system_info(), "running": running,
-        })
+        body = {
+            "capabilities": offered(allow),
+            "info": node_info(allow),
+            "running": running,
+        }
+        if wait > 0:
+            body["wait"] = float(wait)
+        answer = self.send(server, "/node/v1/poll", token, body)
+        if not isinstance(answer, dict):
+            answer = {}
         with self._lock:
             for number in answer.get("cancel") or []:
                 if number in self.running:
                     self.running[number].set()
         for job in answer.get("jobs") or []:
             self._start(job, allow)
-        return str(answer.get("status") or "")
+        return answer
+
+    def step(self) -> str:
+        """One heartbeat. Returns the device's status on the server."""
+        return str(self._step().get("status") or "")
 
     def _start(self, job: dict, allow: dict) -> None:
         number = int(job["id"])
@@ -385,6 +545,12 @@ class Agent:
                          {"ok": ok, "result": text[:MAX_RESULT_CHARS], "artifact": artifact})
         with self._lock:
             self.running.pop(number, None)
+        # Deliver at once instead of waiting for the next heartbeat; the
+        # outbox file stays behind if this fails and the next poll retries.
+        try:
+            self._flush_outbox(number=number, raise_errors=False)
+        except Exception:
+            pass
 
     def run(self, stop: threading.Event | None = None) -> None:
         if not self.load().get("token"):
@@ -393,12 +559,20 @@ class Agent:
         wait, status = POLL_SEC, ""
         while not stop.is_set():
             try:
-                new = self.step()
+                answer = self._step(wait=POLL_WAIT_SEC)
+                new = str(answer.get("status") or "")
                 wait = POLL_SEC
                 if new != status:
                     status = new
                     self.log(f"status: {status}")
+                if (
+                    answer.get("long_poll")
+                    or answer.get("jobs")
+                    or answer.get("cancel")
+                ):
+                    wait = 0.0
             except Exception as exc:  # keep trying: the server may be restarting
                 self.log(f"server unreachable: {exc}")
                 wait = min(MAX_BACKOFF_SEC, wait * 2)
-            stop.wait(wait)
+            if wait:
+                stop.wait(wait)

@@ -340,6 +340,81 @@ class OpenCodeClientTests(unittest.TestCase):
         )
         self.assertEqual(client.wait("sid-1"), (204, None))
 
+    def test_list_directory_resolves_and_sorts_host_directories(self):
+        pool = FakePool([
+            json_response({
+                "location": {"directory": "/srv"},
+                "data": [
+                    {"path": "work/beta", "type": "directory"},
+                    {"path": "../shared", "type": "directory"},
+                    {"path": "work/alpha", "type": "directory"},
+                    {"path": "work/beta", "type": "directory"},
+                    {"path": "./work/alpha/", "type": "directory"},
+                    {"path": "/abs/dir", "type": "dir"},
+                    {"path": "ignored.txt", "type": "file"},
+                    {"path": "other", "type": "unknown"},
+                    {"path": "", "type": "directory"},
+                    {"path": 7, "type": "directory"},
+                    "bad-row",
+                ],
+            })
+        ])
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        result = client.list_directory("/srv/my work")
+        self.assertEqual(
+            result,
+            {
+                "directory": "/srv",
+                "entries": [
+                    "/srv/work/alpha",
+                    "/srv/work/beta",
+                    "/abs/dir",
+                    "/shared",
+                ],
+            },
+        )
+        self.assertEqual(len(pool.calls), 1)
+        method, url, kwargs = pool.calls[0]
+        self.assertEqual(method, "GET")
+        self.assertEqual(
+            url, "http://oc.test/api/fs/list?path=%2Fsrv%2Fmy%20work"
+        )
+        self.assertIsNone(kwargs["body"])
+        self.assertEqual(kwargs["timeout"], 20)
+
+    def test_list_directory_falls_back_to_requested_base_and_rejects_bad_shape(self):
+        pool = FakePool([
+            json_response({
+                "data": [{"path": "sub", "type": "directory"}],
+            }),
+            json_response(["not", "a", "dict"]),
+            json_response({"location": {"directory": "/srv"}, "data": "bad"}),
+        ])
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        self.assertEqual(
+            client.list_directory("/srv/root/"),
+            {"directory": "/srv/root", "entries": ["/srv/root/sub"]},
+        )
+        with self.assertRaises(ValueError):
+            client.list_directory("/srv")
+        with self.assertRaises(ValueError):
+            client.list_directory("/srv")
+
+    def test_list_directory_maps_missing_path_to_file_not_found(self):
+        pool = FakePool([
+            json_response({"error": "not found"}, status=404),
+        ])
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        with self.assertRaises(FileNotFoundError):
+            client.list_directory("/srv/missing")
+        self.assertEqual(len(pool.calls), 1)
+
     def test_session_listing_helpers(self):
         pool = FakePool(
             [

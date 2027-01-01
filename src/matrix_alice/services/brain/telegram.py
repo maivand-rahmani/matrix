@@ -184,6 +184,9 @@ class TelegramBrainChannel:
                 except Exception as exc:
                     log("telegram card after answer failed", type(exc).__name__)
 
+        streaming = bool(
+            getattr(getattr(self.brain, "settings", None), "brain_stream", False)
+        )
         request = BrainRequest(
             user_id=user_id,
             channel="telegram",
@@ -194,7 +197,7 @@ class TelegramBrainChannel:
             untrusted=untrusted,
             model=model,
             extra=extra or {},
-            on_text=progress.draft,
+            on_text=progress.draft if streaming else None,
             language=language,
         )
         progress.start()

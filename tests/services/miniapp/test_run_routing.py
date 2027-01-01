@@ -34,6 +34,9 @@ class RunService:
     def prepare(self, owner, payload):
         return self._call("prepare", owner, payload)
 
+    def browse(self, owner, payload):
+        return self._call("browse", owner, payload)
+
     def confirm(self, owner, token):
         return self._call("confirm", owner, token)
 
@@ -65,10 +68,13 @@ class RunRoutingTests(unittest.TestCase):
         return self.app.handle(json.dumps(request).encode())
 
     def test_routes_only_authenticated_owner_and_passes_server_identity(self):
-        task = {"task": " preserve\nthis ", "effort": "normal", "agent": "", "model": ""}
+        task = {"task": " preserve\nthis ", "effort": "", "agent": "", "model": "",
+                "target": "server", "working_dir": "/srv/work"}
+        browse = {"target": "server", "path": "/srv/work"}
         cases = (
             ("options", {}, ("options", "tg:100")),
             ("prepare", task, ("prepare", "tg:100", task)),
+            ("browse", browse, ("browse", "tg:100", browse)),
             ("confirm", {"token": "preview-token"}, ("confirm", "tg:100", "preview-token")),
             ("get", {"id": 7}, ("get", "tg:100", 7)),
             ("cancel", {"id": 7}, ("cancel", "tg:100", 7)),
@@ -90,6 +96,10 @@ class RunRoutingTests(unittest.TestCase):
             ("options", {"user_id": "tg:200"}),
             ("confirm", {"token": "x", "user_id": "tg:200"}),
             ("confirm", {"token": "x", "task": "replacement"}),
+            ("browse", {"target": "server"}),
+            ("browse", {"target": "server", "path": "/srv/work", "extra": "x"}),
+            ("browse", {"target": "server", "path": "/srv/work", "user_id": "tg:200"}),
+            ("browse", None),
             ("get", {"id": 7, "channel": "telegram"}),
             ("cancel", {"id": 7, "destructive": False}),
             ("retry", {"id": 7, "task": "changed"}),
@@ -119,8 +129,10 @@ class RunRoutingTests(unittest.TestCase):
                 body["working_dir"],
                 body["agents"],
                 body["models"],
+                body["targets"],
+                body["auto_model"],
             ),
-            (True, False, "", [], []),
+            (True, False, "", [], [], [], None),
         )
         status, body = self.call("run.confirm", {"token": "x"})
         self.assertEqual((status, body["ok"], body["say"]), (200, False, "unavailable"))
@@ -221,12 +233,16 @@ class RunWiringTests(unittest.TestCase):
                 "verb": "run." + verb, "args": args,
             }).encode())
 
-        task = {"task": "  first line\nsecond line  ", "effort": "deep",
-                "agent": "build", "model": "example/model/low"}
+        task = {"task": "  first line\nsecond line  ", "effort": "low",
+                "agent": "build", "model": "example/model",
+                "target": "server", "working_dir": app.settings.opencode_dir}
         status, preview = send("prepare", task)
         self.assertEqual((status, preview["ok"]), (200, True))
         self.assertEqual(preview["task"], "first line\nsecond line")
-        self.assertEqual(preview["model"], "example/model/low")
+        self.assertEqual(preview["effort"], "low")
+        self.assertEqual(preview["model"], "example/model")
+        self.assertEqual(preview["target"], "server")
+        self.assertEqual(preview["target_name"], "server")
         self.assertEqual(preview["working_dir"], app.settings.opencode_dir)
         self.assertEqual(calls, [])
 
@@ -259,7 +275,10 @@ class RunWiringTests(unittest.TestCase):
         status, retry_preview = send("retry", {"id": job_id})
         self.assertEqual((status, retry_preview["ok"]), (200, True))
         self.assertEqual(retry_preview["task"], "first line\nsecond line")
-        self.assertEqual(retry_preview["model"], "example/model/low")
+        self.assertEqual(retry_preview["effort"], "low")
+        self.assertEqual(retry_preview["model"], "example/model")
+        self.assertEqual(retry_preview["target"], "server")
+        self.assertEqual(retry_preview["working_dir"], app.settings.opencode_dir)
         self.assertNotEqual(retry_preview["token"], token)
         self.assertEqual(send("retry", {"id": job_id}, user=200)[0], 403)
 

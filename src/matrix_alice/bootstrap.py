@@ -1066,7 +1066,10 @@ def build_application(settings: Settings | None = None) -> Application:
             agent_settings,
             jobs_store,
             settings,
+            nodes=nodes_service,
         )
+        if nodes_service is not None:
+            nodes_service.on_job_finished = run_service.on_node_job_finished
         miniapp = MiniApp(
             telegram_router, settings, telegram_token, tasks=run_service
         )

@@ -1,3 +1,5 @@
+import { emptyAgentDraft } from "../features/agent-run/model.js";
+
 export const PAGES = ["today", "work", "agents", "system", "settings", "plan", "weather", "speaker", "more", "server", "memory"];
 export const TABS = ["today", "work", "agents", "system", "settings"];
 export const PARENTS = {
@@ -36,6 +38,6 @@ export function createState(screen = "today") {
     agentsRolesExpanded: false,
     systemSegment: "overview",
     settingsSegment: "general",
-    agentDraft: { task: "", effort: "normal", agent: "", model: "", variant: "" },
+    agentDraft: emptyAgentDraft(),
   };
 }

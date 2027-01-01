@@ -1,10 +1,27 @@
 export const AGENT_LIMIT = 4000;
 
-export const emptyAgentDraft = () => ({ task: "", effort: "normal", agent: "", model: "", variant: "" });
+export const emptyAgentDraft = () => ({
+  task: "",
+  target: "server",
+  working_dir: "",
+  agent: "",
+  model: "",
+  effort: "",
+});
+
+function normalizeVariants(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const out = [];
+  for (const item of list) {
+    if (typeof item === "string" && item.trim() && !out.includes(item)) out.push(item);
+  }
+  return out;
+}
 
 export function normalizeOptions(raw) {
   const list = (value) => (Array.isArray(value) ? value : []);
-  const agents = [], models = [], seenAgents = new Set(), seenModels = new Set();
+  const agents = [], models = [], targets = [];
+  const seenAgents = new Set(), seenModels = new Set(), seenTargets = new Set();
   for (const item of list(raw.agents)) {
     if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || seenAgents.has(item.id)) continue;
     seenAgents.add(item.id);
@@ -13,14 +30,43 @@ export function normalizeOptions(raw) {
   for (const item of list(raw.models)) {
     if (!item || typeof item !== "object" || typeof item.key !== "string" || !item.key.trim() || seenModels.has(item.key)) continue;
     seenModels.add(item.key);
-    const variants = [];
-    for (const variant of list(item.variants)) {
-      if (typeof variant === "string" && variant.trim() && !variants.includes(variant)) variants.push(variant);
+    models.push({
+      key: item.key,
+      name: typeof item.name === "string" && item.name.trim() ? item.name : item.key,
+      variants: normalizeVariants(item.variants),
+    });
+  }
+  for (const item of list(raw.targets)) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || seenTargets.has(item.id)) continue;
+    seenTargets.add(item.id);
+    targets.push({
+      id: item.id,
+      name: typeof item.name === "string" && item.name.trim() ? item.name : item.id,
+      online: item.online === true,
+      working_dir: typeof item.working_dir === "string" ? item.working_dir.trim() : "",
+    });
+  }
+  let autoModel = null;
+  if (raw.auto_model && typeof raw.auto_model === "object" && !Array.isArray(raw.auto_model)) {
+    const key = typeof raw.auto_model.key === "string" ? raw.auto_model.key.trim() : "";
+    if (key) {
+      autoModel = {
+        key,
+        name: typeof raw.auto_model.name === "string" && raw.auto_model.name.trim() ? raw.auto_model.name : key,
+        variants: normalizeVariants(raw.auto_model.variants),
+        default_variant: typeof raw.auto_model.default_variant === "string" ? raw.auto_model.default_variant : "",
+      };
     }
-    models.push({ key: item.key, name: typeof item.name === "string" && item.name.trim() ? item.name : item.key, variants });
   }
   const workingDir = typeof raw.working_dir === "string" ? raw.working_dir.trim() : "";
-  return { available: raw.available === true, working_dir: workingDir, agents, models };
+  return {
+    available: raw.available === true,
+    working_dir: workingDir,
+    agents,
+    models,
+    targets,
+    auto_model: autoModel,
+  };
 }
 
 const MODEL_PART = /^[A-Za-z0-9_.:-]{1,128}$/;
@@ -44,16 +90,20 @@ export function validPreview(body) {
   const model = body.model;
   const reason = body.reason;
   const workingDir = body.working_dir;
+  const target = body.target;
+  const targetName = body.target_name;
   if (typeof token !== "string" || !token.trim()) return null;
   if (typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) return null;
   if (typeof task !== "string" || !task.trim()) return null;
-  if (effort !== "normal" && effort !== "deep") return null;
+  if (typeof effort !== "string") return null;
   if (typeof agent !== "string") return null;
   if (typeof model !== "string") return null;
   if (typeof reason !== "string") return null;
-  if (typeof workingDir !== "string" || !workingDir.trim()) return null;
+  if (typeof workingDir !== "string" || !workingDir.trim() || !workingDir.trim().startsWith("/")) return null;
+  if (typeof target !== "string" || !target.trim()) return null;
+  if (typeof targetName !== "string" || !targetName.trim()) return null;
   const parsed = parseModelKey(model);
-  if (!parsed) return null;
+  if (!parsed || parsed.variant) return null;
   return {
     token,
     expires_at: expiresAt,
@@ -62,10 +112,39 @@ export function validPreview(body) {
     agent,
     model,
     modelBase: parsed.base,
-    variant: parsed.variant,
     working_dir: workingDir,
+    target,
+    target_name: targetName,
     reason,
   };
+}
+
+export function normalizeBrowse(raw, expectedTarget) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.ok !== true) return null;
+  const target = raw.target;
+  if (typeof target !== "string" || !target.trim()) return null;
+  if (expectedTarget !== undefined && target !== expectedTarget) return null;
+  const path = raw.path, directory = raw.directory;
+  if (typeof path !== "string" || !path.trim() || !path.startsWith("/")) return null;
+  if (typeof directory !== "string" || !directory.trim() || !directory.startsWith("/")) return null;
+  if (typeof raw.exists !== "boolean") return null;
+  const rows = (value) => {
+    if (!Array.isArray(value)) return null;
+    const out = [], seen = new Set();
+    for (const item of value) {
+      if (!item || typeof item !== "object") continue;
+      const name = item.name, itemPath = item.path;
+      if (typeof name !== "string" || !name.trim() || typeof itemPath !== "string" || !itemPath.trim() || !itemPath.startsWith("/")) continue;
+      if (seen.has(itemPath)) continue;
+      seen.add(itemPath);
+      out.push({ name: name.trim(), path: itemPath.trim() });
+    }
+    return out;
+  };
+  const entries = rows(raw.entries);
+  const suggestions = rows(raw.suggestions);
+  if (!entries || !suggestions) return null;
+  return { target, path, exists: raw.exists, directory, entries, suggestions };
 }
 
 export function errorCode(body) {
@@ -84,14 +163,31 @@ export function prepareErrorText(code, t) {
   if (code === "invalid_effort") return t("agent_invalid_effort");
   if (code === "invalid_agent") return t("agent_invalid_agent");
   if (code === "invalid_model") return t("agent_invalid_model");
+  if (code === "invalid_target") return t("agent_invalid_target");
+  if (code === "invalid_working_dir" || code === "invalid_path") return t("agent_invalid_working_dir");
   if (code === "unavailable") return t("agent_unavailable");
   return t("agent_prepare_error");
+}
+
+export function browseErrorText(code, t) {
+  if (code === "node_offline") return t("browse_node_offline");
+  if (code === "browse_timeout") return t("browse_timeout");
+  if (code === "invalid_path" || code === "invalid_working_dir") return t("agent_invalid_working_dir");
+  if (code === "invalid_target") return t("agent_invalid_target");
+  if (code === "off") return t("agent_off");
+  if (code === "unavailable") return t("agent_unavailable");
+  return t("browse_failed");
 }
 
 export function retryErrorText(code, t) {
   if (code === "not_found") return t("run_not_found");
   if (code === "not_retryable") return t("run_not_retryable");
   if (code === "unavailable") return t("run_retry_unavailable");
+  if (code === "invalid_effort") return t("agent_invalid_effort");
+  if (code === "invalid_agent") return t("agent_invalid_agent");
+  if (code === "invalid_model") return t("agent_invalid_model");
+  if (code === "invalid_target") return t("agent_invalid_target");
+  if (code === "invalid_working_dir") return t("agent_invalid_working_dir");
   if (code === "bad_request" || code === "invalid_id" || code === "gone" || code === "stale") return t("run_retry_failed");
   return t("run_retry_failed");
 }

@@ -6,6 +6,7 @@ import {
   parseModelKey,
   validPreview,
   normalizeOptions,
+  normalizeBrowse,
   emptyAgentDraft,
   AGENT_LIMIT,
 } from "./model.js";
@@ -14,6 +15,7 @@ export {
   parseModelKey,
   validPreview,
   normalizeOptions,
+  normalizeBrowse,
   emptyAgentDraft,
   AGENT_LIMIT,
 };

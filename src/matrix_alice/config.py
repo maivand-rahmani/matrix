@@ -292,7 +292,7 @@ class Settings:
     brain_timeout: float = 90.0
     brain_history_messages: int = 12
     brain_web_enabled: bool = True
-    brain_stream: bool = True  # show Telegram answers while they are written
+    brain_stream: bool = False  # opt-in drafts; Telegram clients can leave blank space
     # The agent's own background checks (read only).
     brain_watch_enabled: bool = True
     brain_watch_model: str = "deepseek-v4.1-flash"
@@ -671,7 +671,7 @@ def load_settings() -> Settings:
         brain_timeout=_env_float("BRAIN_TIMEOUT", 90.0),
         brain_history_messages=_env_int("BRAIN_HISTORY_MESSAGES", 12),
         brain_web_enabled=_env_bool("BRAIN_WEB_ENABLED", True),
-        brain_stream=_env_bool("BRAIN_STREAM", True),
+        brain_stream=_env_bool("BRAIN_STREAM", False),
         brain_watch_enabled=_env_bool("BRAIN_WATCH_ENABLED", True),
         brain_watch_model=os.environ.get("BRAIN_WATCH_MODEL", "").strip()
         or "deepseek-v4.1-flash",

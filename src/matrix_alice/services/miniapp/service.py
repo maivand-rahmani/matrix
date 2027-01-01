@@ -270,6 +270,8 @@ class MiniApp:
                     "working_dir": "",
                     "agents": [],
                     "models": [],
+                    "targets": [],
+                    "auto_model": None,
                 }
             raise Refused("unavailable")
         owner = ctx.user_key
@@ -277,6 +279,8 @@ class MiniApp:
             return service.options(owner)
         if name == "prepare":
             return service.prepare(owner, args)
+        if name == "browse" and set(args) == {"target", "path"}:
+            return service.browse(owner, args)
         if name == "confirm" and set(args) == {"token"}:
             return service.confirm(owner, args["token"])
         if name == "get" and set(args) == {"id"}:

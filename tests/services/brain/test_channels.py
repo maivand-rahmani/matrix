@@ -107,7 +107,25 @@ class TelegramChannelTests(unittest.TestCase):
     def test_the_answer_shows_as_a_draft_while_it_is_written(self):
         class Streaming(ScriptedModel):
             def complete(self, messages, on_text=None, **kwargs):
-                on_text("Пол")
+                if on_text:
+                    on_text("Пол")
+                return super().complete(messages, **kwargs)
+
+        drafts = []
+        router, bot, _ = self.router(
+            Streaming(text("Полный ответ")), settings=Settings(brain_stream=True)
+        )
+        bot.send_message_draft = lambda chat, draft_id, body: drafts.append(body)
+        router.handle(message("вопрос"))
+        self.assertTrue(wait_until(lambda: bot.sent))
+        self.assertEqual(drafts, ["Пол"])
+        self.assertEqual(bot.sent[-1][1], "Полный ответ")
+
+    def test_no_draft_space_by_default(self):
+        class Streaming(ScriptedModel):
+            def complete(self, messages, on_text=None, **kwargs):
+                if on_text:
+                    on_text("Пол")
                 return super().complete(messages, **kwargs)
 
         drafts = []
@@ -115,7 +133,7 @@ class TelegramChannelTests(unittest.TestCase):
         bot.send_message_draft = lambda chat, draft_id, body: drafts.append(body)
         router.handle(message("вопрос"))
         self.assertTrue(wait_until(lambda: bot.sent))
-        self.assertEqual(drafts, ["Пол"])
+        self.assertEqual(drafts, [])
         self.assertEqual(bot.sent[-1][1], "Полный ответ")
 
     def test_dangerous_work_gets_buttons(self):

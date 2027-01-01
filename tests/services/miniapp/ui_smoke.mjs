@@ -310,9 +310,9 @@ globalThis.fetch = fakeFetch;
 globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
 
 const { createMiniApp } = await import(new URL("../../../src/matrix_alice/services/miniapp/static/app/create-app.js", import.meta.url));
-const { validPreview, parseModelKey } = await import(new URL("../../../src/matrix_alice/services/miniapp/static/features/agent-run/model.js", import.meta.url));
+const { validPreview, normalizeBrowse, parseModelKey, emptyAgentDraft } = await import(new URL("../../../src/matrix_alice/services/miniapp/static/features/agent-run/model.js", import.meta.url));
 const app = createMiniApp({ window: globalThis.window, document: doc, fetchImpl: fakeFetch }).start();
-const T = { store: app.state, draw: app.render, t: app.t, openTaskComposer: app.openTaskComposer, openRunPanel: app.openRunPanel, validPreview, parseModelKey };
+const T = { store: app.state, draw: app.render, t: app.t, openTaskComposer: app.openTaskComposer, openRunPanel: app.openRunPanel, validPreview, normalizeBrowse, parseModelKey, emptyAgentDraft };
 
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 function assert(ok, message) { if (!ok) throw new Error("ASSERT: " + message); }
@@ -415,12 +415,38 @@ const AGENTS = [{ id: "build", name: "Builder" }, { id: "plan", name: "Planner" 
 const MODELS = [
   { key: "acme/fast", name: "Acme Fast", variants: [] },
   { key: "acme/think", name: "Acme Think", variants: ["fast", "max"] },
+  { key: "acme/wide", name: "Acme Wide", variants: ["low", "high"] },
 ];
-const optionsResponse = () => ({ ok: true, available: true, working_dir: "/srv/work", agents: clone(AGENTS), models: clone(MODELS) });
+const TARGETS = [
+  { id: "server", name: "server", online: true, working_dir: "/srv/work" },
+  { id: "node:laptop", name: "laptop", online: true, working_dir: "/Users/me/work" },
+  { id: "node:mac", name: "mac", online: false, working_dir: "/Users/me/offline" },
+];
+const AUTO_MODEL = {
+  key: "acme/think", name: "Acme Think",
+  variants: ["fast", "max"], default_variant: "max",
+};
+const optionsResponse = () => ({
+  ok: true, available: true, working_dir: "/srv/work",
+  agents: clone(AGENTS), models: clone(MODELS),
+  targets: clone(TARGETS), auto_model: clone(AUTO_MODEL),
+});
 function previewResponse(overrides) {
   return Object.assign({
     ok: true, token: "tok", expires_at: 9999999999, task: "Task text",
-    effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "",
+    effort: "", agent: "", model: "", working_dir: "/srv/work",
+    target: "server", target_name: "server", reason: "",
+  }, overrides || {});
+}
+function browseResponse(overrides) {
+  return Object.assign({
+    ok: true, target: "server", path: "/srv/work", exists: true,
+    directory: "/srv/work",
+    entries: [
+      { name: "app", path: "/srv/work/app" },
+      { name: "docs", path: "/srv/work/docs" },
+    ],
+    suggestions: [],
   }, overrides || {});
 }
 function confirmSuccess(id, reused) {
@@ -433,21 +459,55 @@ function runGetBody(id, status, extra) {
     can_cancel: false, cancel_requested: false,
   }, extra || {});
 }
+function resetAgentDraft() { T.store.agentDraft = T.emptyAgentDraft(); }
+function dirInput() {
+  const el = sheetEl();
+  return el ? el.querySelector(".agent-dir-input") : null;
+}
+function browseText() {
+  const el = sheetEl();
+  const box = el ? el.querySelector(".agent-browse") : null;
+  return textOf(box);
+}
+function effortRadios() {
+  return allEls(sheetEl()).filter((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "radio");
+}
+function effortRadio(label) {
+  return effortRadios().find((el) => el.textContent.trim() === label) || null;
+}
+function folderButton(path) {
+  const label = T.t("browse_folder_aria", { path });
+  return allEls(sheetEl().querySelector(".agent-browse")).find((el) =>
+    el.tagName === "BUTTON" && el.getAttribute("aria-label") === label) || null;
+}
+function setDir(value, event, init) {
+  const input = dirInput();
+  assert(input, "directory input present");
+  input.value = value;
+  input.dispatch(event || "input", init || {});
+  return input;
+}
+function selectOptions(select) {
+  return select.children.filter((c) => c.tagName === "OPTION")
+    .map((option) => [option.value, option.textContent]);
+}
 
-async function openComposer() {
+async function openComposer(browse) {
   enqueue("run.options", optionsResponse());
+  enqueue("run.browse", browse || browseResponse());
   const btn = pageButton("New agent task");
   assert(btn, "New agent task button on work page");
   btn.click();
   await tick(30);
   const sheet = sheetEl();
   assert(sheet && sheet.querySelector("textarea"), "composer sheet open");
-  assert(selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "composer catalog rendered");
-  const workDir = sheet.querySelector(".agent-path");
-  assert(workDir && workDir.textContent === "/srv/work", "composer shows working directory");
+  assert(selectByPrefix("agent-target-") && selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "composer catalog rendered");
+  const workDir = sheet.querySelector(".agent-dir-input");
+  assert(workDir && workDir.value === "/srv/work", "composer shows selected working directory");
   assert(sheet.textContent.includes(T.t("agent_working_dir_hint")), "composer working directory hint shown");
-  assert(!sheet.querySelectorAll("input").some((el) => el.value === "/srv/work"), "working directory is not an input");
-  assert(!sheet.querySelectorAll("select").some((el) => el.value === "/srv/work"), "working directory is not selectable");
+  assert(sheet.textContent.includes(T.t("agent_target_hint")), "composer target hint shown");
+  assert(browseText().includes("app") && browseText().includes("docs"), "initial directory preview rendered");
+  assert(keysExact(lastReq("run.browse").args, ["target", "path"]), "initial browse sends exactly target/path");
   return sheet;
 }
 async function closeComposerWithButton() {
@@ -472,13 +532,20 @@ T.draw("");
 assert(textOf(view()).includes("Agent task"), "work launcher card rendered");
 assert(pageButton("New agent task"), "New agent task button exists");
 
-/* Small helper checks for strict model parsing. */
+/* Small helper checks for strict model/preview/browse parsing. */
 assert(T.parseModelKey("") && T.parseModelKey("").base === "" && T.parseModelKey("").variant === "", "empty model key parses as auto");
 assert(T.parseModelKey("acme/think").base === "acme/think" && T.parseModelKey("acme/think").variant === "", "base model key parses");
 assert(T.parseModelKey("acme/think/max").base === "acme/think" && T.parseModelKey("acme/think/max").variant === "max", "variant model key parses");
 assert(T.parseModelKey("acme/think/max/extra") === null && T.parseModelKey("acme//max") === null, "malformed model keys rejected");
-assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "" }), "valid flat preview accepted");
-assert(T.validPreview({ token: "t", expires_at: "1", task: "x", effort: "normal", agent: "", model: "", working_dir: "/srv/work", reason: "" }) === null, "string expires_at rejected");
+assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "", agent: "", model: "", working_dir: "/srv/work", target: "server", target_name: "server", reason: "" }), "valid preview accepted");
+assert(T.validPreview({ token: "t", expires_at: "1", task: "x", effort: "", agent: "", model: "", working_dir: "/srv/work", target: "server", target_name: "server", reason: "" }) === null, "string expires_at rejected");
+assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "", agent: "", model: "acme/think/max", working_dir: "/srv/work", target: "server", target_name: "server", reason: "" }) === null, "preview model must be base only");
+assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "", agent: "", model: "", working_dir: "/srv/work", reason: "" }) === null, "preview without target rejected");
+assert(T.validPreview({ token: "t", expires_at: 1, task: "x", effort: "", agent: "", model: "", working_dir: "relative", target: "server", target_name: "server", reason: "" }) === null, "relative preview working_dir rejected");
+assert(T.normalizeBrowse(browseResponse(), "server"), "valid browse accepted");
+assert(T.normalizeBrowse(browseResponse(), "node:laptop") === null, "browse target mismatch rejected");
+assert(T.normalizeBrowse(browseResponse({ path: "relative" }), "server") === null, "relative browse path rejected");
+assert(T.normalizeBrowse(Object.assign(browseResponse(), { ok: false }), "server") === null, "failed browse rejected");
 
 /* ---------- 1. options loading, error, retry; dialog semantics ---------- */
 let releaseOptions;
@@ -500,47 +567,202 @@ await tick(30);
 assert(sheetText().includes(T.t("agent_off")), "options off message shown");
 assert(layerButton("Try again"), "options retry offered");
 assert(sheetEl().querySelector("textarea").value === "Keep me", "typed task kept across catalog error");
+assert(countReq("run.browse") === 0, "no browse before options load");
 const optionReqsBefore = countReq("run.options");
 assert(reqs("run.options").every((r) => keysExact(r.args, [])), "run.options sends empty args");
 enqueue("run.options", optionsResponse());
+enqueue("run.browse", browseResponse());
 layerButton("Try again").click();
 await tick(30);
 assert(countReq("run.options") === optionReqsBefore + 1, "options retry called once");
-assert(selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "catalog renders after retry");
+assert(selectByPrefix("agent-target-") && selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "catalog renders after retry");
+const targetSelect = selectByPrefix("agent-target-");
 const agentSelect = selectByPrefix("agent-agent-");
 const modelSelect = selectByPrefix("agent-model-");
+assert(selectValues(targetSelect).join("|") === "server|node:laptop|node:mac", "target values include server and nodes");
+assert(selectOptions(targetSelect).map((row) => row[1]).join("|") ===
+  [T.t("agent_target_server"), "laptop", T.t("agent_target_offline_name", { name: "mac" })].join("|"),
+  "target labels mark offline nodes");
+assert(targetSelect.value === "server", "server is the default target");
 assert(selectValues(agentSelect).join("|") === "|build|plan", "agent catalog values are live ids");
-assert(selectValues(modelSelect).join("|") === "|acme/fast|acme/think", "model catalog values are live keys");
-assert(!sheetText().toLowerCase().includes("project") && !sheetText().toLowerCase().includes("device"), "no project/device selectors");
+assert(selectValues(modelSelect).join("|") === "|acme/fast|acme/think|acme/wide", "model catalog values are live keys");
+assert(dirInput().value === "/srv/work", "composer shows target default directory in editable input");
+assert(sheetText().includes(T.t("agent_working_dir_hint")) && sheetText().includes(T.t("agent_target_hint")), "directory and target help shown");
+assert(browseText().includes("app") && browseText().includes("docs"), "folder preview shown after options retry");
+assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work" }), "initial browse uses server default directory");
 assert(!textOf(view()).includes("progress"), "no fake progress on work page");
 await closeComposerWithButton();
+resetAgentDraft();
 
-/* ---------- 2. variant round-trip, keyboard effort, confirm timeout, same-token retry, double-click guard ---------- */
-await openComposer();
+/* ---------- 2. targets, live directory preview, effort variants, confirmation, timeout, retry, guard ---------- */
+let sheet = await openComposer();
+{
+  const dir = dirInput();
+  assert(dir && dir.value === "/srv/work", "server directory input ready");
+  assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work" }), "server browse request exact");
+
+  /* Clicking a subfolder browses it immediately. */
+  enqueue("run.browse", browseResponse({
+    path: "/srv/work/docs", directory: "/srv/work/docs",
+    entries: [{ name: "guide", path: "/srv/work/docs/guide" }],
+  }));
+  const docs = folderButton("/srv/work/docs");
+  assert(docs, "folder entry button rendered");
+  docs.click();
+  await tick(30);
+  assert(dir.value === "/srv/work/docs" && T.store.agentDraft.working_dir === "/srv/work/docs", "folder click fills directory");
+  assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work/docs" }), "folder click browses picked directory");
+  assert(browseText().includes("guide"), "picked folder preview rendered");
+
+  /* Typing is debounced, then missing paths offer prefix suggestions. */
+  const browseBefore = countReq("run.browse");
+  setDir("/srv/work/ap");
+  await tick(40);
+  assert(countReq("run.browse") === browseBefore, "browse waits for typing debounce");
+  assert(browseText().includes(T.t("browse_loading")), "browse loading state shown");
+  enqueue("run.browse", browseResponse({
+    path: "/srv/work/ap", exists: false, directory: "/srv/work",
+    entries: [
+      { name: "app", path: "/srv/work/app" },
+      { name: "docs", path: "/srv/work/docs" },
+    ],
+    suggestions: [{ name: "app", path: "/srv/work/app" }],
+  }));
+  await tick(200);
+  assert(countReq("run.browse") === browseBefore + 1, "debounced browse called once");
+  assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work/ap" }), "typed path sent to browse");
+  assert(browseText().includes(T.t("browse_missing", { path: "/srv/work/ap", directory: "/srv/work" })), "missing path explanation shown");
+  const suggestion = folderButton("/srv/work/app");
+  assert(suggestion, "matching folder suggestion rendered");
+
+  /* Suggestion click fills path and browses immediately. */
+  enqueue("run.browse", browseResponse({
+    path: "/srv/work/app", directory: "/srv/work/app",
+    entries: [{ name: "src", path: "/srv/work/app/src" }],
+  }));
+  suggestion.click();
+  await tick(30);
+  assert(dir.value === "/srv/work/app" && T.store.agentDraft.working_dir === "/srv/work/app", "suggestion fills directory");
+  assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work/app" }), "suggestion browses selected path");
+  assert(browseText().includes("src"), "suggested folder preview rendered");
+
+  /* A slower older browse response cannot overwrite a newer one. */
+  let releaseOldBrowse;
+  const oldBrowseGate = new Promise((resolve) => { releaseOldBrowse = resolve; });
+  enqueue("run.browse", async () => {
+    await oldBrowseGate;
+    return browseResponse({
+      path: "/srv/work/old", directory: "/srv/work",
+      entries: [{ name: "old-only", path: "/srv/work/old-only" }],
+    });
+  });
+  setDir("/srv/work/old");
+  await tick(220);
+  assert(browseText().includes(T.t("browse_loading")), "older browse still in flight");
+  enqueue("run.browse", browseResponse({
+    path: "/srv/work/new", directory: "/srv/work",
+    entries: [{ name: "new-only", path: "/srv/work/new-only" }],
+  }));
+  setDir("/srv/work/new");
+  await tick(220);
+  assert(browseText().includes("new-only") && !browseText().includes("old-only"), "newer browse result shown");
+  releaseOldBrowse();
+  await tick(30);
+  assert(browseText().includes("new-only") && !browseText().includes("old-only"), "stale browse response ignored");
+
+  /* Selecting a node resets directory to node default and browses it. */
+  enqueue("run.browse", browseResponse({
+    target: "node:laptop", path: "/Users/me/work", directory: "/Users/me/work",
+    entries: [{ name: "project", path: "/Users/me/work/project" }],
+  }));
+  setSelect("agent-target-", "node:laptop");
+  await tick(30);
+  assert(T.store.agentDraft.target === "node:laptop" && T.store.agentDraft.working_dir === "/Users/me/work", "node target resets directory");
+  assert(dir.value === "/Users/me/work", "node directory input filled");
+  assert(sameJson(lastReq("run.browse").args, { target: "node:laptop", path: "/Users/me/work" }), "node browse uses selected target");
+  assert(browseText().includes("project"), "node directory preview rendered");
+
+  /* Timeout error and manual retry while typing on a node. */
+  enqueue("run.browse", { ok: false, say: "browse_timeout", code: "browse_timeout" });
+  setDir("/Users/me/projects");
+  await tick(220);
+  assert(browseText().includes(T.t("browse_timeout")), "node browse timeout translated");
+  enqueue("run.browse", browseResponse({
+    target: "node:laptop", path: "/Users/me/projects", directory: "/Users/me/projects",
+    entries: [{ name: "api", path: "/Users/me/projects/api" }],
+  }));
+  const browseRetry = allEls(sheetEl().querySelector(".agent-browse")).find((el) =>
+    el.tagName === "BUTTON" && el.textContent.trim() === T.t("agent_retry"));
+  assert(browseRetry, "browse retry offered");
+  browseRetry.click();
+  await tick(30);
+  assert(sameJson(lastReq("run.browse").args, { target: "node:laptop", path: "/Users/me/projects" }), "browse retry reuses node target and typed path");
+  assert(browseText().includes("api"), "node browse retry preview rendered");
+
+  /* Generic browse failure is translated; Enter triggers an immediate browse. */
+  enqueue("run.browse", { ok: false, say: "browse_failed", code: "browse_failed" });
+  setDir("/Users/me/broken", "keydown", { key: "Enter" });
+  await tick(30);
+  assert(browseText().includes(T.t("browse_failed")), "browse_failed translated");
+
+  /* Offline node is selectable, explains missing browse, keeps path editable. */
+  enqueue("run.browse", { ok: false, say: "node_offline", code: "node_offline" });
+  setSelect("agent-target-", "node:mac");
+  await tick(30);
+  assert(T.store.agentDraft.target === "node:mac", "offline node selectable");
+  assert(dir.value === "/Users/me/offline", "offline node resets to its directory");
+  assert(sheetText().includes(T.t("agent_target_offline_hint")), "offline target warning shown");
+  assert(browseText().includes(T.t("browse_node_offline")), "offline browse error explained");
+  assert(!dir.disabled, "offline node directory remains editable");
+  fillTask("offline queue task");
+  assert(!layerButton("Review").disabled, "offline node can still prepare/queue");
+
+  /* Switching back to server resets directory and preview again. */
+  enqueue("run.browse", browseResponse());
+  setSelect("agent-target-", "server");
+  await tick(30);
+  assert(T.store.agentDraft.target === "server" && dir.value === "/srv/work", "server target resets directory");
+  assert(sheetText().includes(T.t("agent_target_hint")), "server target hint restored");
+  assert(browseText().includes("docs"), "server preview restored");
+}
+await closeComposerWithButton();
+resetAgentDraft();
+
+/* Confirmation round-trip, real effort variants, timeout, same-token retry, double-click guard. */
+sheet = await openComposer();
 const exactTask = "  First line\nSecond <b>line</b> & more  ";
 const taskInput = fillTask(exactTask);
 assert(taskInput.value === exactTask, "task text kept exactly in input");
 assert(sheetText().includes(exactTask.length + " / 4000"), "character counter updates");
-const normalRadio = allEls(layer()).find((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "radio" && el.textContent.trim() === "Normal");
-assert(normalRadio, "effort radio present");
-normalRadio.dispatch("keydown", { key: "ArrowRight" });
-assert(T.store.agentDraft.effort === "deep", "arrow key switches effort");
-const deepRadio = allEls(layer()).find((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "radio" && el.textContent.trim() === "Deep");
-assert(deepRadio.getAttribute("aria-checked") === "true", "deep effort checked");
-setSelect("agent-agent-", "build");
-setSelect("agent-model-", "acme/think");
-const variantSelect = selectByPrefix("agent-variant-");
-assert(variantSelect, "variant select appears for advertised variants");
-assert(selectValues(variantSelect).join("|") === "|fast|max", "variants come from live catalog");
-setSelect("agent-variant-", "max");
-assert(T.store.agentDraft.variant === "max", "variant selected in draft");
+{
+  const expectedAuto = [T.t("agent_effort_default_named", { value: "max" }), "fast", "max"];
+  assert(effortRadios().map((el) => el.textContent.trim()).join("|") === expectedAuto.join("|"), "auto model shows real variants and default");
+  const defaultRadio = effortRadio(T.t("agent_effort_default_named", { value: "max" }));
+  assert(defaultRadio.getAttribute("aria-checked") === "true", "auto default effort checked");
+  defaultRadio.dispatch("keydown", { key: "ArrowRight" });
+  assert(T.store.agentDraft.effort === "fast", "arrow key switches real effort variant");
+  assert(effortRadio("fast").getAttribute("aria-checked") === "true", "fast effort checked");
+  effortRadio("max").click();
+  assert(T.store.agentDraft.effort === "max", "variant click updates effort");
 
+  setSelect("agent-agent-", "build");
+  setSelect("agent-model-", "acme/fast");
+  assert(T.store.agentDraft.effort === "", "switching model clears old effort");
+  assert(effortRadios().length === 0 && sheetText().includes(T.t("agent_effort_none")), "model without variants shows no effort choices");
+  setSelect("agent-model-", "acme/think");
+  assert(effortRadios().map((el) => el.textContent.trim()).join("|") ===
+    [T.t("agent_model_default"), "fast", "max"].join("|"), "explicit model shows its own variants");
+  assert(T.store.agentDraft.effort === "", "model switch leaves default effort");
+  effortRadio("max").click();
+  assert(T.store.agentDraft.model === "acme/think" && T.store.agentDraft.effort === "max", "draft keeps base model and real effort");
+}
 const serverPreviewTask = "First line\nSecond <b>line</b> & more";
 const serverReason = "Touches files outside the workspace.\nBe careful.";
 const prepareBefore = countReq("run.prepare");
 enqueue("run.prepare", previewResponse({
-  token: "tok-1", task: serverPreviewTask, effort: "deep", agent: "build",
-  model: "acme/think/max", reason: serverReason,
+  token: "tok-1", task: serverPreviewTask, effort: "max", agent: "build",
+  model: "acme/think", target: "server", target_name: "server",
+  working_dir: "/srv/work", reason: serverReason,
 }));
 const reviewBtn = layerButton("Review");
 assert(reviewBtn && !reviewBtn.disabled, "review enabled with catalog");
@@ -549,28 +771,30 @@ await tick(30);
 assert(sheetText().includes(T.t("agent_confirm_title")), "confirmation opens");
 assert(countReq("run.prepare") === prepareBefore + 1, "prepare called once");
 const prepareReq = lastReq("run.prepare");
-assert(keysExact(prepareReq.args, ["task", "effort", "agent", "model"]), "prepare sends exactly task/effort/agent/model");
+assert(keysExact(prepareReq.args, ["task", "effort", "agent", "model", "target", "working_dir"]), "prepare sends exact new contract keys");
 assert(!Object.prototype.hasOwnProperty.call(prepareReq.args, "variant"), "prepare never sends a variant key");
 assert(prepareReq.args.task === exactTask, "prepare sends exact task input");
-assert(prepareReq.args.effort === "deep" && prepareReq.args.agent === "build", "prepare sends effort and agent");
-assert(prepareReq.args.model === "acme/think/max", "variant folded into model key");
+assert(prepareReq.args.effort === "max" && prepareReq.args.agent === "build", "prepare sends real effort and agent");
+assert(prepareReq.args.model === "acme/think", "prepare sends base model only");
+assert(prepareReq.args.target === "server" && prepareReq.args.working_dir === "/srv/work", "prepare sends target and chosen directory");
 const confirmSheet = sheetEl();
 assert(confirmSheet.getAttribute("role") === "dialog" && confirmSheet.getAttribute("aria-modal") === "true", "confirmation dialog semantics");
 const confirmTitle = confirmSheet.querySelector("h3");
 assert(confirmTitle && confirmSheet.getAttribute("aria-labelledby") === confirmTitle.id, "confirmation labelled by heading");
 assert(!confirmSheet.querySelector("textarea") && !confirmSheet.querySelector("select") && !confirmSheet.querySelector("input"), "confirmation is read-only");
-assert(sheetText().includes(T.t("agent_warning_access")), "broad host access warning shown");
+assert(sheetText().includes(T.t("agent_warning_access")), "broad selected-machine access warning shown");
 assert(confirmSheet.querySelector(".agent-text").textContent === serverPreviewTask, "confirmation shows exact server task with line breaks");
 const riskP = confirmSheet.querySelector(".agent-risk p");
 assert(riskP && riskP.textContent === serverReason, "exact server reason shown with line breaks");
 assert(sheetText().includes(T.t("agent_risk")), "risk reason labelled");
 let facts = factsMap();
-assert(facts[T.t("agent_effort")] && facts[T.t("agent_effort")].text === "Deep", "effective effort shown");
+assert(facts[T.t("agent_target")] && facts[T.t("agent_target")].text === T.t("agent_target_server"), "server target shown");
+assert(facts[T.t("agent_working_dir")] && facts[T.t("agent_working_dir")].text === "/srv/work", "server working directory shown on confirmation");
 assert(facts[T.t("agent_agent")].text.includes("Builder") && facts[T.t("agent_agent")].text.includes("build"), "friendly and canonical agent shown");
 assert(facts[T.t("agent_model")].text.includes("Acme Think") && facts[T.t("agent_model")].text.includes("acme/think"), "friendly and canonical model shown");
-assert(facts[T.t("agent_variant")] && facts[T.t("agent_variant")].text === "max", "returned variant shown");
 assert(facts[T.t("agent_model")].node.querySelector("code.agent-id").textContent === "acme/think", "canonical base model shown without variant");
-assert(facts[T.t("agent_working_dir")] && facts[T.t("agent_working_dir")].text === "/srv/work", "server working directory shown on confirmation");
+assert(facts[T.t("agent_effort")] && facts[T.t("agent_effort")].text === "max", "real effort variant shown");
+assert(!facts[T.t("agent_variant")], "separate variant fact removed");
 
 /* Confirmation timeout: ambiguous, same token, no auto prepare. */
 enqueue("run.confirm", new Error("network timeout"));
@@ -607,19 +831,20 @@ await tick(40);
 assert(!sheetEl(), "sheet closed on confirmed success");
 assert(textOf(doc.getElementById("toast")).includes(T.t("agent_started")), "success toast shown");
 assert(allEls(doc.getElementById("toast")).some((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("run_view")), "toast View action present");
-assert(T.store.agentDraft.task === "" && T.store.agentDraft.effort === "normal" && T.store.agentDraft.agent === "" && T.store.agentDraft.model === "" && T.store.agentDraft.variant === "", "draft cleared after success");
+assert(sameJson(T.store.agentDraft, T.emptyAgentDraft()), "draft reset after success");
 assert(countReq("run.prepare") === prepareBefore + 1, "still only one prepare for the launch");
 assert(countReq("run.confirm") === 2, "no extra confirmation submitted");
+resetAgentDraft();
 
 /* ---------- 3. malformed preview fails closed; prepare error translations ---------- */
 await openComposer();
 fillTask("Draft task");
-layerButton("Deep").click();
 setSelect("agent-agent-", "build");
 setSelect("agent-model-", "acme/think");
-setSelect("agent-variant-", "max");
-assert(T.store.agentDraft.effort === "deep" && T.store.agentDraft.agent === "build" && T.store.agentDraft.model === "acme/think" && T.store.agentDraft.variant === "max", "draft set for preview validation tests");
-
+effortRadio("max").click();
+assert(T.store.agentDraft.target === "server" && T.store.agentDraft.working_dir === "/srv/work" &&
+  T.store.agentDraft.effort === "max" && T.store.agentDraft.model === "acme/think" &&
+  T.store.agentDraft.agent === "build", "draft set for preview validation tests");
 const malformed = [
   ["missing token", (p) => { delete p.token; }],
   ["token wrong type", (p) => { p.token = 42; }],
@@ -628,20 +853,31 @@ const malformed = [
   ["expires_at wrong type", (p) => { p.expires_at = "9999999999"; }],
   ["missing task", (p) => { delete p.task; }],
   ["task wrong type", (p) => { p.task = 42; }],
-  ["wrong effort value", (p) => { p.effort = "fast"; }],
+  ["effort wrong type", (p) => { p.effort = 7; }],
   ["missing agent", (p) => { delete p.agent; }],
   ["agent wrong type", (p) => { p.agent = null; }],
   ["missing model", (p) => { delete p.model; }],
   ["model wrong type", (p) => { p.model = ["acme/think"]; }],
   ["malformed model key", (p) => { p.model = "acme/think/max/extra"; }],
+  ["model includes variant", (p) => { p.model = "acme/think/max"; }],
   ["missing reason", (p) => { delete p.reason; }],
   ["reason wrong type", (p) => { p.reason = null; }],
   ["missing working_dir", (p) => { delete p.working_dir; }],
   ["blank working_dir", (p) => { p.working_dir = "   "; }],
+  ["relative working_dir", (p) => { p.working_dir = "relative/path"; }],
   ["working_dir wrong type", (p) => { p.working_dir = ["/srv/work"]; }],
+  ["missing target", (p) => { delete p.target; }],
+  ["target wrong type", (p) => { p.target = 7; }],
+  ["blank target", (p) => { p.target = "   "; }],
+  ["missing target_name", (p) => { delete p.target_name; }],
+  ["blank target_name", (p) => { p.target_name = "   "; }],
+  ["target_name wrong type", (p) => { p.target_name = null; }],
 ];
 for (const [label, mutate] of malformed) {
-  const response = previewResponse({ token: "tok-bad", task: "Draft task", effort: "deep", agent: "build", model: "acme/think/max" });
+  const response = previewResponse({
+    token: "tok-bad", task: "Draft task", effort: "max", agent: "build",
+    model: "acme/think", target: "server", target_name: "server", working_dir: "/srv/work",
+  });
   mutate(response);
   const before = countReq("run.prepare");
   enqueue("run.prepare", response);
@@ -658,8 +894,8 @@ for (const [label, mutate] of malformed) {
   assert(ta && ta.value === "Draft task", "task retained for " + label);
   assert(layerButton("Review") && !layerButton("Review").disabled, "review usable again after " + label);
 }
-assert(keysExact(lastReq("run.prepare").args, ["task", "effort", "agent", "model"]), "prepare args still exact after malformed responses");
-assert(lastReq("run.prepare").args.model === "acme/think/max", "draft variant still folded into prepare args");
+assert(keysExact(lastReq("run.prepare").args, ["task", "effort", "agent", "model", "target", "working_dir"]), "prepare args still exact after malformed responses");
+assert(lastReq("run.prepare").args.model === "acme/think" && lastReq("run.prepare").args.effort === "max", "draft base model and variant still sent separately after malformed responses");
 
 const prepareErrors = [
   ["invalid_request", T.t("agent_invalid_request")],
@@ -667,6 +903,8 @@ const prepareErrors = [
   ["invalid_effort", T.t("agent_invalid_effort")],
   ["invalid_agent", T.t("agent_invalid_agent")],
   ["invalid_model", T.t("agent_invalid_model")],
+  ["invalid_target", T.t("agent_invalid_target")],
+  ["invalid_working_dir", T.t("agent_invalid_working_dir")],
   ["unavailable", T.t("agent_unavailable")],
   ["failed", T.t("agent_prepare_error")],
   ["stale", T.t("agent_prepare_stale")],
@@ -685,32 +923,37 @@ layerButton("Review").click();
 await tick(30);
 assert(sheetText().includes(T.t("agent_invalid_model")), "say fallback works when code is absent");
 await closeComposerWithButton();
+resetAgentDraft();
 
-/* ---------- 4. no draft fallback; confirmation_unknown; same-token replay; unavailable uncertain; auto model ---------- */
+/* ---------- 4. no draft fallback; confirmation_unknown; replay; unavailable uncertain; auto model ---------- */
 await openComposer();
 fillTask("Draft task");
 setSelect("agent-agent-", "build");
 setSelect("agent-model-", "acme/think");
-setSelect("agent-variant-", "max");
+effortRadio("max").click();
 const prepareBeforeNoFallback = countReq("run.prepare");
 enqueue("run.prepare", previewResponse({
-  token: "tok-server", expires_at: 1234.5, task: "Server\nexact task", effort: "normal",
-  agent: "plan", model: "acme/fast", reason: "Server reason\nsecond line",
+  token: "tok-server", expires_at: 1234.5, task: "Server\nexact task", effort: "",
+  agent: "plan", model: "acme/fast", target: "node:laptop", target_name: "laptop",
+  working_dir: "/srv/other", reason: "Server reason\nsecond line",
 }));
 layerButton("Review").click();
 await tick(30);
 const noFallbackReq = lastReq("run.prepare");
-assert(noFallbackReq.args.model === "acme/think/max" && noFallbackReq.args.agent === "build", "prepare used draft selections");
+assert(noFallbackReq.args.model === "acme/think" && noFallbackReq.args.effort === "max" && noFallbackReq.args.agent === "build", "prepare used draft selections");
+assert(noFallbackReq.args.target === "server" && noFallbackReq.args.working_dir === "/srv/work", "prepare used draft target and directory");
 assert(sheetText().includes(T.t("agent_confirm_title")), "confirmation open for server-different preview");
 assert(sheetEl().querySelector(".agent-text").textContent === "Server\nexact task", "preview task shown exactly, not draft");
 assert(sheetEl().querySelector(".agent-risk p").textContent === "Server reason\nsecond line", "preview reason shown exactly, not draft");
 facts = factsMap();
-assert(facts[T.t("agent_effort")].text === "Normal", "preview effort used, not draft");
+assert(facts[T.t("agent_target")].text === "laptop", "preview target node used, not draft server");
+assert(facts[T.t("agent_working_dir")].text === "/srv/other", "preview working dir used, not draft");
+assert(facts[T.t("agent_effort")].text === T.t("agent_model_default"), "preview default effort used, not draft variant");
 assert(facts[T.t("agent_agent")].text.includes("Planner") && facts[T.t("agent_agent")].text.includes("plan"), "preview agent used with canonical id");
 assert(facts[T.t("agent_model")].text.includes("Acme Fast") && facts[T.t("agent_model")].text.includes("acme/fast"), "preview model used with canonical id");
-assert(!facts[T.t("agent_variant")], "no draft variant displayed when preview has none");
+assert(!facts[T.t("agent_variant")], "no variant fact displayed");
 const noFallbackText = sheetText();
-assert(!noFallbackText.includes("Draft task") && !noFallbackText.includes("Builder") && !noFallbackText.includes("acme/think") && !noFallbackText.includes("Deep"), "no draft values leak into confirmation");
+assert(!noFallbackText.includes("Draft task") && !noFallbackText.includes("Builder") && !noFallbackText.includes("acme/think") && !noFallbackText.includes("max") && !noFallbackText.includes("/srv/work"), "no draft values leak into confirmation");
 
 const confirmBeforeUnknown = countReq("run.confirm");
 enqueue("run.confirm", { ok: false, say: "confirmation_unknown", code: "confirmation_unknown" });
@@ -732,28 +975,37 @@ assert(countReq("run.prepare") === prepareBeforeNoFallback + 1, "replay created 
 assert(!sheetEl(), "reused confirmation success closes sheet");
 assert(textOf(doc.getElementById("toast")).includes(T.t("agent_started")), "success toast shown for reused confirm");
 
-/* Auto model never gets a variant appended; empty effective values display Auto. */
+/* Auto model uses its real variants/default; empty values display Auto. */
+resetAgentDraft();
 await openComposer();
 setSelect("agent-model-", "acme/think");
-setSelect("agent-variant-", "max");
-assert(T.store.agentDraft.variant === "max", "variant chosen before resetting model");
+effortRadio("max").click();
+assert(T.store.agentDraft.effort === "max", "variant chosen before resetting model");
 setSelect("agent-model-", "");
-assert(T.store.agentDraft.model === "" && T.store.agentDraft.variant === "", "switching to auto model clears variant");
-assert(!selectByPrefix("agent-variant-"), "variant select removed for auto model");
+assert(T.store.agentDraft.model === "" && T.store.agentDraft.effort === "", "switching to auto model clears variant");
+assert(effortRadios().map((el) => el.textContent.trim()).join("|") ===
+  [T.t("agent_effort_default_named", { value: "max" }), "fast", "max"].join("|"), "auto model shows catalog variants again");
+assert(effortRadio(T.t("agent_effort_default_named", { value: "max" })).getAttribute("aria-checked") === "true", "auto default selected after reset");
 fillTask("Auto task");
 const autoPrepareBefore = countReq("run.prepare");
-enqueue("run.prepare", previewResponse({ token: "tok-auto", task: "Auto task" }));
+enqueue("run.prepare", previewResponse({
+  token: "tok-auto", task: "Auto task", target: "server", target_name: "server",
+  working_dir: "/srv/work", effort: "", agent: "", model: "",
+}));
 layerButton("Review").click();
 await tick(30);
 const autoReq = lastReq("run.prepare");
 assert(countReq("run.prepare") === autoPrepareBefore + 1, "auto prepare called once");
-assert(keysExact(autoReq.args, ["task", "effort", "agent", "model"]), "auto prepare args exact");
-assert(autoReq.args.task === "Auto task" && autoReq.args.effort === "normal", "auto prepare task and effort");
-assert(autoReq.args.agent === "" && autoReq.args.model === "", "auto prepare sends empty agent and model, never a variant");
+assert(keysExact(autoReq.args, ["task", "effort", "agent", "model", "target", "working_dir"]), "auto prepare args exact");
+assert(autoReq.args.task === "Auto task" && autoReq.args.effort === "", "auto prepare sends empty effort for default");
+assert(autoReq.args.agent === "" && autoReq.args.model === "", "auto prepare sends empty agent and model");
+assert(autoReq.args.target === "server" && autoReq.args.working_dir === "/srv/work", "auto prepare sends target and directory");
 facts = factsMap();
+assert(facts[T.t("agent_target")].text === T.t("agent_target_server"), "server target fact shown for auto");
+assert(facts[T.t("agent_working_dir")].text === "/srv/work", "working dir fact shown for auto");
+assert(facts[T.t("agent_effort")].text === T.t("agent_model_default") && facts[T.t("agent_effort")].node.classList.contains("auto"), "empty effort labelled Default");
 assert(facts[T.t("agent_agent")].text === T.t("agent_effective_auto") && facts[T.t("agent_agent")].node.classList.contains("auto"), "empty effective agent labelled Auto");
 assert(facts[T.t("agent_model")].text === T.t("agent_effective_auto") && facts[T.t("agent_model")].node.classList.contains("auto"), "empty effective model labelled Auto");
-assert(!facts[T.t("agent_variant")], "no variant fact for Auto model");
 
 const confirmBeforeUnavailable = countReq("run.confirm");
 enqueue("run.confirm", { ok: false, say: "unavailable", code: "unavailable" });
@@ -769,6 +1021,30 @@ await tick(250);
 assert(!sheetEl(), "close leaves finite uncertain confirmation closed");
 assert(countReq("run.prepare") === autoPrepareBefore + 1, "closing uncertain confirmation creates no prepare");
 
+/* Auto model variant selection is sent as real effort while model stays empty. */
+resetAgentDraft();
+await openComposer();
+effortRadio("fast").click();
+assert(T.store.agentDraft.effort === "fast", "auto model variant selected");
+fillTask("Auto variant");
+enqueue("run.prepare", previewResponse({
+  token: "tok-auto-variant", task: "Auto variant", effort: "fast",
+  target: "server", target_name: "server", working_dir: "/srv/work",
+  agent: "", model: "",
+}));
+layerButton("Review").click();
+await tick(30);
+const autoVariantReq = lastReq("run.prepare");
+assert(autoVariantReq.args.effort === "fast" && autoVariantReq.args.model === "", "auto model variant sent as effort with base model");
+assert(sheetText().includes(T.t("agent_confirm_title")), "auto variant confirmation opens");
+facts = factsMap();
+assert(facts[T.t("agent_effort")].text === "fast", "auto variant echoed on confirmation");
+assert(facts[T.t("agent_model")].text === T.t("agent_effective_auto"), "auto model still shown as Auto");
+layer().querySelector(".shade").click();
+await tick(250);
+assert(!sheetEl(), "auto variant confirmation closed via shade");
+resetAgentDraft();
+
 /* ---------- 5. definitive confirmation errors return to edit without auto prepare ---------- */
 const definitive = [
   ["confirmation_expired", T.t("agent_preview_expired")],
@@ -777,6 +1053,7 @@ const definitive = [
   ["start_failed", T.t("agent_start_failed")],
 ];
 for (const [code, expected] of definitive) {
+  resetAgentDraft();
   await openComposer();
   const task = "Definitive " + code;
   fillTask(task);
@@ -794,6 +1071,7 @@ for (const [code, expected] of definitive) {
   assert(!layerButton("Retry confirmation") && !layerButton("Start task"), "no retry confirmation for " + code);
   assert(countReq("run.prepare") === before, "definitive failure makes no fresh preview for " + code);
   enqueue("run.options", optionsResponse());
+  enqueue("run.browse", browseResponse());
   layerButton("Edit task").click();
   await tick(30);
   const ta = sheetEl().querySelector("textarea");
@@ -1098,14 +1376,50 @@ const tabButtons = allEls(doc.getElementById("tabs")).filter((el) => el.tagName 
 assert(tabButtons.map((b) => b.dataset.tab).join(",") === "today,work,agents,system,settings", "tab bar renders five tabs");
 assert(tabButtons.find((b) => b.dataset.tab === "work").getAttribute("aria-current") === "page", "Work tab marked current");
 
+resetAgentDraft();
 await openComposer();
 await closeComposerWithButton();
-enqueue("run.options", Object.assign(optionsResponse(), { working_dir: "" }));
+/* A server target with no default directory allows typing an absolute path manually. */
+resetAgentDraft();
+enqueue("run.options", Object.assign(optionsResponse(), {
+  working_dir: "", auto_model: null,
+  targets: [{ id: "server", name: "server", online: true, working_dir: "" }],
+}));
 pageButton("New agent task").click();
 await tick(30);
-assert(sheetText().includes(T.t("agent_unavailable")), "missing working_dir fails closed in composer");
-assert(layerButton("Review").disabled, "review disabled when orking_dir missing");
-await closeComposerWithButton();
+assert(selectByPrefix("agent-target-") && dirInput(), "blank-default composer renders target and directory");
+assert(dirInput().value === "", "blank default directory starts empty");
+assert(sheetText().includes(T.t("agent_working_dir_hint")), "directory help shown for blank default");
+assert(layerButton("Review").disabled, "review disabled with empty directory");
+fillTask("blank dir task");
+assert(layerButton("Review").disabled, "review stays disabled without any directory");
+setDir("relative/path");
+assert(!layerButton("Review").disabled, "review enabled once a path is typed");
+const blankPrepareBefore = countReq("run.prepare");
+layerButton("Review").click();
+await tick(30);
+assert(countReq("run.prepare") === blankPrepareBefore, "relative path rejected before prepare");
+assert(sheetText().includes(T.t("agent_invalid_working_dir")), "relative directory error shown");
+enqueue("run.browse", browseResponse({
+  path: "/srv/typed", directory: "/srv/typed", entries: [],
+}));
+setDir("/srv/typed");
+enqueue("run.prepare", previewResponse({
+  token: "tok-typed", task: "blank dir task", target: "server", target_name: "server",
+  working_dir: "/srv/typed",
+}));
+layerButton("Review").click();
+await tick(30);
+assert(countReq("run.prepare") === blankPrepareBefore + 1, "absolute path accepted for prepare");
+assert(sameJson(lastReq("run.prepare").args, {
+  task: "blank dir task", effort: "", agent: "", model: "", target: "server",
+  working_dir: "/srv/typed",
+}), "manual absolute path sent to prepare");
+assert(sheetText().includes(T.t("agent_confirm_title")), "manual path confirmation opens");
+layer().querySelector(".shade").click();
+await tick(250);
+assert(!sheetEl(), "manual path confirmation closed");
+resetAgentDraft();
 /* also reject a non-string working_dir */
 enqueue("run.options", Object.assign(optionsResponse(), { working_dir: 42 }));
 pageButton("New agent task").click();
@@ -1961,8 +2275,9 @@ assert(sheetText().includes(T.t("run_result_truncated")), "result truncation not
 assert(layerButton(T.t("run_retry")), "retryable terminal run offers retry");
 const confirmBeforeRetry = countReq("run.confirm");
 enqueue("run.retry", previewResponse({
-  token: "tok-retry", task: "Retry task", effort: "normal", agent: "", model: "",
-  working_dir: "/srv/work", reason: "Retry reason",
+  token: "tok-retry", task: "Retry task", effort: "high", agent: "build", model: "acme/think",
+  target: "node:laptop", target_name: "laptop", working_dir: "/Users/me/work",
+  reason: "Retry reason",
 }));
 layerButton(T.t("run_retry")).click();
 await tick(30);
@@ -1971,7 +2286,11 @@ assert(countReq("run.confirm") === confirmBeforeRetry, "retry never auto-confirm
 assert(sheetText().includes(T.t("agent_confirm_title")), "retry preview opens confirmation");
 assert(sheetEl().querySelector(".agent-text").textContent === "Retry task", "retry confirmation shows stored task intent");
 facts = factsMap();
-assert(facts[T.t("agent_working_dir")].text === "/srv/work", "retry confirmation shows working dir");
+assert(facts[T.t("agent_target")].text === "laptop", "retry confirmation shows stored target node");
+assert(facts[T.t("agent_working_dir")].text === "/Users/me/work", "retry confirmation shows stored working dir");
+assert(facts[T.t("agent_effort")].text === "high", "retry confirmation shows stored effort variant");
+assert(facts[T.t("agent_model")].node.querySelector("code.agent-id").textContent === "acme/think", "retry confirmation shows base model");
+assert(facts[T.t("agent_agent")].node.querySelector("code.agent-id").textContent === "build", "retry confirmation shows stored agent");
 assert(sheetEl().querySelector(".agent-risk p").textContent === "Retry reason", "retry confirmation shows recomputed reason");
 enqueue("run.confirm", confirmSuccess(305, false));
 layerButton(T.t("agent_start")).click();

@@ -15,6 +15,9 @@ SHELL = "shell"
 OPENCODE = "opencode"
 CAPABILITIES = (SYSTEM_INFO, FILES_READ, FILES_WRITE, SHELL, OPENCODE)
 READ_ONLY = (SYSTEM_INFO, FILES_READ)  # safe to hand out again after a crash
+# Devices announce this in poll info. Version 2 understands OpenCode browse
+# (``action: "list"``) and working directory/agent/model/variant options.
+NODE_PROTOCOL = 2
 COMMAND_PREFIX = "command:"
 
 PENDING = "pending"

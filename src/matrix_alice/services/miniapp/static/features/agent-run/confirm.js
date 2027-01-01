@@ -27,19 +27,20 @@ export function createConfirmDialog({
   return function openTaskConfirm(preview, options) {
     const token = preview.token;
     const taskText = preview.task;
-    const effortText = preview.effort;
-    const agentValue = preview.agent;
-    const modelBase = preview.modelBase;
-    const variantValue = preview.variant;
+    const effortValue = preview.effort || "";
+    const agentValue = preview.agent || "";
+    const modelBase = preview.model || "";
     const reason = preview.reason;
     const workingDir = preview.working_dir;
+    const targetValue = preview.target || "server";
+    const targetName = preview.target_name || (targetValue.startsWith("node:") ? targetValue.slice(5) : t("agent_target_server"));
+    const targetLabel = targetValue === "server" ? t("agent_target_server") : targetName;
     const auto = t("agent_effective_auto");
     const agents = options && Array.isArray(options.agents) ? options.agents : [];
     const models = options && Array.isArray(options.models) ? options.models : [];
     const low = (value) => value.toLowerCase();
     const agentChoice = agentValue ? (agents.find((item) => item.id === agentValue) || agents.find((item) => low(item.id) === low(agentValue))) : null;
     const modelChoice = modelBase ? (models.find((item) => item.key === modelBase) || models.find((item) => low(item.key) === low(modelBase))) : null;
-    const effortLabel = t("effort_" + effortText);
     const showReason = reason.trim().length > 0;
     let busy = false, mode = "ready";
 
@@ -58,11 +59,11 @@ export function createConfirmDialog({
         h("div", { class: "agent-label" }, t("agent_task_label")),
         h("div", { class: "agent-text" }, taskText)),
       h("dl", { class: "agent-facts" },
+        fact(t("agent_target"), targetLabel),
         fact(t("agent_working_dir"), h("code", { class: "agent-id" }, workingDir)),
-        fact(t("agent_effort"), effortLabel),
         fact(t("agent_agent"), agentValue ? agentIdentity(agentValue, agentChoice && agentChoice.name) : auto, agentValue ? "" : "auto"),
         fact(t("agent_model"), modelBase ? agentIdentity(modelBase, modelChoice && modelChoice.name) : auto, modelBase ? "" : "auto"),
-        variantValue ? fact(t("agent_variant"), h("code", { class: "agent-id" }, variantValue)) : null),
+        fact(t("agent_effort"), effortValue ? h("code", { class: "agent-id" }, effortValue) : t("agent_model_default"), effortValue ? "" : "auto")),
       errorBox, actions);
 
     function setError(text, tone) {

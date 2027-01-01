@@ -1,18 +1,29 @@
 """Mini App task launcher service: validation, freezing, confirmation, safety."""
 
 import copy
+import json
 import threading
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest import mock
 
 from matrix_alice.config import Settings
 from matrix_alice.core.agent.model_policy import AgentModel
+from matrix_alice.core.nodes import (
+    JOB_CANCELLED,
+    JOB_DONE,
+    JOB_FAILED,
+    JOB_QUEUED,
+    OPENCODE,
+)
 from matrix_alice.integrations.storage.job_store import JobStore
 from matrix_alice.integrations.storage.miniapp_run_store import MiniAppRunStore
+from matrix_alice.integrations.storage.node_store import NodeStore
 from matrix_alice.integrations.storage.sqlite import SqliteDatabase
 from matrix_alice.services.brain.tasks import CancelRequestResult, TaskStartError
 from matrix_alice.services.miniapp.tasks import MiniAppTaskService, RunError
+from matrix_alice.services.nodes import NodeError, NodeService
 from matrix_alice.services.telegram.settings import TelegramAgentSettingsService
 
 OWNER = "owner-1"
@@ -196,16 +207,44 @@ class PrepareValidationTests(TaskServiceCase):
         result = self.prepare(task=raw)
         self.assertEqual(
             set(result),
-            {"token", "expires_at", "task", "effort", "agent", "model", "working_dir", "reason"},
+            {
+                "token",
+                "expires_at",
+                "task",
+                "effort",
+                "agent",
+                "model",
+                "working_dir",
+                "target",
+                "target_name",
+                "reason",
+            },
         )
         self.assertEqual(result["task"], "первая строка\n\tвторая  строка")
-        self.assertEqual(result["effort"], "normal")
+        self.assertEqual(result["effort"], "high")
         self.assertEqual(result["agent"], "build")
-        self.assertEqual(result["model"], "opencode-go/model-a/high")
+        self.assertEqual(result["model"], "opencode-go/model-a")
+        self.assertEqual(result["target"], "server")
+        self.assertEqual(result["target_name"], "server")
+        self.assertEqual(result["working_dir"], self.settings.opencode_dir)
         self.assertEqual(result["reason"], "")
         self.assertEqual(result["expires_at"], 1300.0)
         record = self.runs.inspect(result["token"], OWNER)
         self.assertEqual(record["payload"]["task"], result["task"])
+        self.assertEqual(
+            set(record["payload"]),
+            {
+                "task",
+                "effort",
+                "agent",
+                "model",
+                "explicit_agent",
+                "explicit_model",
+                "explicit_effort",
+                "working_dir",
+                "target",
+            },
+        )
         row = self.db.query_one(
             "SELECT COUNT(*) AS n FROM miniapp_run_requests"
         )
@@ -263,7 +302,7 @@ class PrepareValidationTests(TaskServiceCase):
         self.assert_run_error(
             "invalid_task", self.service.prepare, OWNER, {}
         )
-        for bad_effort in (None, 1, True, "quick", "Normal", " normal "):
+        for bad_effort in (None, 1, True, "normal", "deep", "Normal", " high", "high "):
             with self.subTest(effort=bad_effort):
                 self.assert_run_error(
                     "invalid_effort",
@@ -280,6 +319,26 @@ class PrepareValidationTests(TaskServiceCase):
                 self.assert_run_error(
                     "invalid_model", self.prepare, model=bad_model
                 )
+        for bad_target in (None, 1, True, "laptop", "node:", "node:bad name", "node:missing"):
+            with self.subTest(target=bad_target):
+                self.assert_run_error(
+                    "invalid_target", self.prepare, target=bad_target
+                )
+        for bad_dir in (
+            1,
+            True,
+            ["/srv/work"],
+            "relative/path",
+            "srv/path",
+            "/srv/\x00bad",
+            "/" + "x" * 1025,
+        ):
+            with self.subTest(working_dir=bad_dir):
+                self.assert_run_error(
+                    "invalid_working_dir",
+                    self.prepare,
+                    working_dir=bad_dir,
+                )
         self.assert_run_error(
             "invalid_task", self.prepare, task="x" * 4001
         )
@@ -292,21 +351,47 @@ class PrepareValidationTests(TaskServiceCase):
         self.assertEqual(len(at_limit["task"]), 4000)
         self.assertIn("a\nb\tc", self.prepare(task="a\nb\tc")["task"])
 
-    def test_effort_defaults_normal_and_deep_selects_deep_model(self):
-        normal_default = self.prepare(task="обычная")
-        normal_explicit = self.prepare(task="обычная", effort="normal")
-        deep = self.prepare(task="сложная", effort="deep")
-        self.assertEqual(normal_default["effort"], "normal")
-        self.assertEqual(normal_explicit["model"], "opencode-go/model-a/high")
-        self.assertEqual(deep["effort"], "deep")
-        self.assertEqual(deep["model"], "opencode-go/model-a/low")
+    def test_effort_uses_real_variants_of_the_selected_model(self):
+        default = self.prepare(task="обычная")
+        explicit_low = self.prepare(task="обычная", effort="low")
+        canonical = self.prepare(task="сложная", effort="HIGH")
+        self.assertEqual(default["effort"], "high")
+        self.assertEqual(default["model"], "opencode-go/model-a")
+        self.assertEqual(explicit_low["effort"], "low")
+        self.assertEqual(explicit_low["model"], "opencode-go/model-a")
+        self.assertEqual(canonical["effort"], "high")
+        self.assertEqual(canonical["model"], "opencode-go/model-a")
+        no_variant = self.prepare(task="без вариантов", model="opencode-go/model-b")
+        self.assertEqual(no_variant["effort"], "")
+        self.assertEqual(no_variant["model"], "opencode-go/model-b")
+        self.assert_run_error(
+            "invalid_effort",
+            self.prepare,
+            model="opencode-go/model-b",
+            effort="low",
+        )
+        self.assert_run_error(
+            "invalid_effort",
+            self.prepare,
+            model="opencode-go/model-a",
+            effort="max",
+        )
 
     def test_catalogs_are_exact_and_filter_hidden_service_and_non_chat(self):
         result = self.service.options(OWNER)
         self.assertEqual(
-            set(result), {"available", "working_dir", "agents", "models"}
+            set(result),
+            {
+                "available",
+                "working_dir",
+                "agents",
+                "models",
+                "targets",
+                "auto_model",
+            },
         )
         self.assertTrue(result["available"])
+        self.assertEqual(result["working_dir"], self.settings.opencode_dir)
         self.assertEqual(
             result["agents"],
             [
@@ -329,6 +414,26 @@ class PrepareValidationTests(TaskServiceCase):
                 },
             ],
         )
+        self.assertEqual(
+            result["targets"],
+            [
+                {
+                    "id": "server",
+                    "name": "server",
+                    "online": True,
+                    "working_dir": self.settings.opencode_dir,
+                }
+            ],
+        )
+        self.assertEqual(
+            result["auto_model"],
+            {
+                "key": "opencode-go/model-a",
+                "name": "Model A",
+                "variants": ["low", "high"],
+                "default_variant": "high",
+            },
+        )
         for agent in result["agents"]:
             self.assertNotEqual(agent["id"], "")
         for model in result["models"]:
@@ -337,21 +442,29 @@ class PrepareValidationTests(TaskServiceCase):
         explicit = self.prepare(
             task="сборка",
             agent="BUILD",
-            model="opencode-go/model-a/HIGH",
+            model="opencode-go/model-a",
+            effort="HIGH",
         )
         self.assertEqual(explicit["agent"], "build")
-        self.assertEqual(explicit["model"], "opencode-go/model-a/high")
+        self.assertEqual(explicit["model"], "opencode-go/model-a")
+        self.assertEqual(explicit["effort"], "high")
         low = self.prepare(
-            task="сборка", agent="plan", model="opencode-go/model-a/low"
+            task="сборка",
+            agent="plan",
+            model="opencode-go/model-a",
+            effort="low",
         )
         self.assertEqual(low["agent"], "plan")
-        self.assertEqual(low["model"], "opencode-go/model-a/low")
+        self.assertEqual(low["model"], "opencode-go/model-a")
+        self.assertEqual(low["effort"], "low")
         no_variant = self.prepare(
             task="сборка", agent="build", model="opencode-go/model-b"
         )
         self.assertEqual(no_variant["model"], "opencode-go/model-b")
+        self.assertEqual(no_variant["effort"], "")
 
         for model in (
+            "opencode-go/model-a/high",
             "opencode-go/model-b/low",
             "opencode-go/model-a/medium",
             "opencode-go/missing",
@@ -395,17 +508,22 @@ class PrepareValidationTests(TaskServiceCase):
         valid = self.prepare(
             task="канон",
             agent="BUILD",
-            model="opencode-go/model-a/HIGH",
+            model="opencode-go/model-a",
+            effort="HIGH",
         )
         self.assertEqual(valid["agent"], "build")
-        self.assertEqual(valid["model"], "opencode-go/model-a/high")
+        self.assertEqual(valid["model"], "opencode-go/model-a")
+        self.assertEqual(valid["effort"], "high")
 
 
 class FreezeAndConfirmTests(TaskServiceCase):
     def test_auto_defaults_are_frozen_and_survive_setting_changes(self):
-        preview = self.prepare(task="  проверь диск  ", effort="normal")
+        preview = self.prepare(task="  проверь диск  ")
         self.assertEqual(preview["agent"], "build")
-        self.assertEqual(preview["model"], "opencode-go/model-a/high")
+        self.assertEqual(preview["model"], "opencode-go/model-a")
+        self.assertEqual(preview["effort"], "high")
+        self.assertEqual(preview["target"], "server")
+        self.assertEqual(preview["target_name"], "server")
         self.service.settings = replace(
             self.settings,
             opencode_agent="plan",
@@ -425,7 +543,7 @@ class FreezeAndConfirmTests(TaskServiceCase):
         self.assertEqual(
             call["kwargs"],
             {
-                "effort": "normal",
+                "effort": "high",
                 "model": AgentModel("opencode-go", "model-a", "high"),
                 "agent": "build",
                 "require_job": True,
@@ -440,11 +558,22 @@ class FreezeAndConfirmTests(TaskServiceCase):
     def test_runner_default_model_override_and_empty_auto_snapshot(self):
         self.runner.default_value = "opencode-go/model-b/low"
         preview = self.prepare(task="через default")
-        self.assertEqual(preview["model"], "opencode-go/model-b/low")
+        self.assertEqual(preview["model"], "opencode-go/model-b")
+        self.assertEqual(preview["effort"], "")
         self.service.confirm(OWNER, preview["token"])
         self.assertEqual(
             self.runner.starts[0]["kwargs"]["model"],
-            AgentModel("opencode-go", "model-b", "low"),
+            AgentModel("opencode-go", "model-b", ""),
+        )
+
+        self.runner.default_value = "opencode-go/model-a/low"
+        variant_preview = self.prepare(task="через вариант")
+        self.assertEqual(variant_preview["model"], "opencode-go/model-a")
+        self.assertEqual(variant_preview["effort"], "low")
+        self.service.confirm(OWNER, variant_preview["token"])
+        self.assertEqual(
+            self.runner.starts[1]["kwargs"]["model"],
+            AgentModel("opencode-go", "model-a", "low"),
         )
 
         self.service.settings = replace(
@@ -456,8 +585,9 @@ class FreezeAndConfirmTests(TaskServiceCase):
         empty = self.prepare(task="пустые опции")
         self.assertEqual(empty["agent"], "")
         self.assertEqual(empty["model"], "")
+        self.assertEqual(empty["effort"], "")
         self.service.confirm(OWNER, empty["token"])
-        call = self.runner.starts[1]
+        call = self.runner.starts[2]
         self.assertIsNone(call["kwargs"]["model"])
         self.assertEqual(call["kwargs"]["agent"], "")
         self.assertIs(call["kwargs"]["strict_options"], True)
@@ -466,16 +596,18 @@ class FreezeAndConfirmTests(TaskServiceCase):
     def test_explicit_strict_options_are_passed_exactly(self):
         preview = self.prepare(
             task="глубокая задача",
-            effort="deep",
+            effort="low",
             agent="plan",
-            model="opencode-go/model-b",
+            model="opencode-go/model-a",
         )
+        self.assertEqual(preview["effort"], "low")
+        self.assertEqual(preview["model"], "opencode-go/model-a")
         self.service.confirm(OWNER, preview["token"])
         self.assertEqual(
             self.runner.starts[0]["kwargs"],
             {
-                "effort": "deep",
-                "model": AgentModel("opencode-go", "model-b", ""),
+                "effort": "low",
+                "model": AgentModel("opencode-go", "model-a", "low"),
                 "agent": "plan",
                 "require_job": True,
                 "strict_options": True,
@@ -483,42 +615,65 @@ class FreezeAndConfirmTests(TaskServiceCase):
             },
         )
 
-    def test_working_dir_is_fixed_frozen_and_revalidated(self):
+        plain = self.prepare(
+            task="без варианта", agent="build", model="opencode-go/model-a"
+        )
+        self.assertEqual(plain["effort"], "")
+        self.service.confirm(OWNER, plain["token"])
+        self.assertEqual(
+            self.runner.starts[1]["kwargs"]["model"],
+            AgentModel("opencode-go", "model-a", ""),
+        )
+
+    def test_working_dir_is_user_selected_and_frozen(self):
         self.service.settings = replace(
             self.settings, opencode_dir="/srv/work-one"
         )
         preview = self.prepare(task="проверь папку")
         self.assertEqual(preview["working_dir"], "/srv/work-one")
-        self.assertEqual(
-            self.service.options(OWNER)["working_dir"], "/srv/work-one"
-        )
+        options = self.service.options(OWNER)
+        self.assertEqual(options["working_dir"], "/srv/work-one")
+        self.assertEqual(options["targets"][0]["working_dir"], "/srv/work-one")
         self.assertEqual(
             self.runs.inspect(preview["token"], OWNER)["payload"]["working_dir"],
             "/srv/work-one",
         )
+        # A settings change must not invalidate or rewrite a frozen selection.
         self.service.settings = replace(
             self.settings, opencode_dir="/srv/work-two"
         )
-        self.assert_run_error(
-            "confirmation_changed",
-            self.service.confirm,
-            OWNER,
-            preview["token"],
-        )
-        self.assertEqual(self.runner.starts, [])
         self.assertEqual(
-            self.runs.inspect(preview["token"], OWNER)["state"], "failed"
+            self.service.confirm(OWNER, preview["token"]),
+            {"run_id": 42, "reused": False},
+        )
+        self.assertEqual(
+            self.runner.starts[0]["kwargs"]["directory"], "/srv/work-one"
         )
 
         fresh = self.prepare(task="проверь папку")
         self.assertEqual(fresh["working_dir"], "/srv/work-two")
+        explicit = self.prepare(
+            task="своя папка",
+            working_dir="  /srv/custom//project/../app  ",
+        )
+        self.assertEqual(explicit["working_dir"], "/srv/custom/app")
         self.assertEqual(
-            self.service.confirm(OWNER, fresh["token"]),
+            self.service.confirm(OWNER, explicit["token"]),
             {"run_id": 42, "reused": False},
         )
         self.assertEqual(
-            self.runner.starts[0]["kwargs"]["directory"], "/srv/work-two"
+            self.runner.starts[1]["kwargs"]["directory"], "/srv/custom/app"
         )
+
+        self.service.settings = replace(self.settings, opencode_dir="")
+        self.assert_run_error(
+            "unavailable", self.prepare, task="нет папки", working_dir=""
+        )
+        custom = self.prepare(
+            task="нет папки по умолчанию",
+            working_dir="/srv/typed",
+        )
+        self.assertEqual(custom["working_dir"], "/srv/typed")
 
     def test_retry_preview_is_fresh_confirmed_and_revalidates_intent(self):
         self.service.settings = replace(
@@ -538,7 +693,10 @@ class FreezeAndConfirmTests(TaskServiceCase):
         self.assertEqual(retry["task"], "повторить сборку")
         self.assertEqual(retry["agent"], "build")
         self.assertEqual(retry["model"], "opencode-go/model-b")
+        self.assertEqual(retry["effort"], "")
         self.assertEqual(retry["working_dir"], "/srv/work-a")
+        self.assertEqual(retry["target"], "server")
+        self.assertEqual(retry["target_name"], "server")
         self.assertNotEqual(retry["token"], initial["token"])
         self.assertEqual(
             set(retry),
@@ -550,6 +708,8 @@ class FreezeAndConfirmTests(TaskServiceCase):
                 "agent",
                 "model",
                 "working_dir",
+                "target",
+                "target_name",
                 "reason",
             },
         )
@@ -585,7 +745,8 @@ class FreezeAndConfirmTests(TaskServiceCase):
         self.runner.default_value = None
         auto_retry = self.service.retry_preview(OWNER, auto_job)
         self.assertEqual(auto_retry["model"], "opencode-go/model-b")
-        self.assertEqual(auto_retry["working_dir"], "/srv/work-c")
+        self.assertEqual(auto_retry["effort"], "")
+        self.assertEqual(auto_retry["working_dir"], "/srv/work-b")
 
         self.client.agents = [
             agent for agent in self.client.agents if agent["id"] != "build"
@@ -673,7 +834,8 @@ class FreezeAndConfirmTests(TaskServiceCase):
         preview = self.prepare(
             task="сборка",
             agent="build",
-            model="opencode-go/model-a/high",
+            model="opencode-go/model-a",
+            effort="high",
         )
         self.client.agents = [
             agent for agent in self.client.agents if agent["id"] != "build"
@@ -699,7 +861,8 @@ class FreezeAndConfirmTests(TaskServiceCase):
         second = self.prepare(
             task="сборка",
             agent="build",
-            model="opencode-go/model-a/high",
+            model="opencode-go/model-a",
+            effort="high",
         )
         for model in self.client.models:
             if model["modelID"] == "model-a":
@@ -719,7 +882,8 @@ class FreezeAndConfirmTests(TaskServiceCase):
         third = self.prepare(
             task="сборка",
             agent="build",
-            model="opencode-go/model-a/high",
+            model="opencode-go/model-a",
+            effort="high",
         )
         self.assertEqual(
             self.service.confirm(OWNER, third["token"]),
@@ -1010,7 +1174,8 @@ class CatalogRefreshTests(TaskServiceCase):
             OWNER,
             {
                 "task": "вариант",
-                "model": "opencode-go/model-a/high",
+                "model": "opencode-go/model-a",
+                "effort": "high",
             },
         )
         for model in self.client.models:
@@ -1079,7 +1244,8 @@ class CatalogRefreshTests(TaskServiceCase):
             OWNER,
             {
                 "task": "сбой модели",
-                "model": "opencode-go/model-a/high",
+                "model": "opencode-go/model-a",
+                "effort": "high",
             },
         )
         original_models = self.client.list_models
@@ -1406,7 +1572,14 @@ class FailClosedTests(TaskServiceCase):
         empty = MiniAppTaskService(None, None, None, None, None)
         self.assertEqual(
             empty.options(OWNER),
-            {"available": False, "working_dir": "", "agents": [], "models": []},
+            {
+                "available": False,
+                "working_dir": "",
+                "agents": [],
+                "models": [],
+                "targets": [],
+                "auto_model": None,
+            },
         )
         self.assert_run_error("unavailable", empty.prepare, OWNER, {"task": "x"})
         self.assert_run_error("unavailable", empty.confirm, OWNER, "token")
@@ -1428,7 +1601,14 @@ class FailClosedTests(TaskServiceCase):
             with self.subTest(index=index):
                 self.assertEqual(
                     service.options(OWNER),
-                    {"available": False, "working_dir": "", "agents": [], "models": []},
+                    {
+                        "available": False,
+                        "working_dir": "",
+                        "agents": [],
+                        "models": [],
+                        "targets": [],
+                        "auto_model": None,
+                    },
                 )
                 self.assert_run_error(
                     "unavailable",
@@ -1463,7 +1643,14 @@ class FailClosedTests(TaskServiceCase):
         )
         self.assertEqual(
             broken.options(OWNER),
-            {"available": False, "working_dir": "", "agents": [], "models": []},
+            {
+                "available": False,
+                "working_dir": "",
+                "agents": [],
+                "models": [],
+                "targets": [],
+                "auto_model": None,
+            },
         )
         self.assert_run_error(
             "unavailable",
@@ -1500,6 +1687,630 @@ class FailClosedTests(TaskServiceCase):
         )
         self.assertEqual(self.runner.starts, [])
         self.assertEqual(self.runner.cancel_calls, [])
+
+
+class FakeDirectoryLister:
+    def __init__(self, directories=None, *, error=None):
+        self.directories = {
+            key: list(value) for key, value in (directories or {}).items()
+        }
+        self.error = error
+        self.calls = []
+
+    def list_directory(self, path):
+        self.calls.append(path)
+        if self.error is not None:
+            raise self.error
+        if path in self.directories:
+            return {
+                "directory": path,
+                "entries": list(self.directories[path]),
+            }
+        raise FileNotFoundError(path)
+
+
+class BrowseTests(TaskServiceCase):
+    def set_lister(self, directories=None, **kwargs):
+        lister = FakeDirectoryLister(directories, **kwargs)
+        self.runner.opencode = lister
+        return lister
+
+    def test_server_browse_lists_only_sorted_subdirectories(self):
+        lister = self.set_lister({
+            "/srv/work/docs": ["/srv/work/docs/guide"],
+            "/srv/work": [
+                "/srv/work/docs",
+                "/srv/work/app",
+                "/srv/work/app/assets",
+                "/srv/work/file-only",
+            ],
+        })
+        # The lister is expected to return directories only; malformed and
+        # relative rows are ignored defensively.
+        lister.directories["/srv/work"] = [
+            "/srv/work/docs",
+            "/srv/work/app",
+            "relative/dir",
+            "/srv/work/file-only",
+        ]
+        result = self.service.browse(
+            OWNER, {"target": "server", "path": "/srv/work"}
+        )
+        self.assertEqual(
+            result,
+            {
+                "target": "server",
+                "path": "/srv/work",
+                "exists": True,
+                "directory": "/srv/work",
+                "entries": [
+                    {"name": "app", "path": "/srv/work/app"},
+                    {"name": "docs", "path": "/srv/work/docs"},
+                    {"name": "file-only", "path": "/srv/work/file-only"},
+                ],
+                "suggestions": [],
+            },
+        )
+        self.assertEqual(lister.calls, ["/srv/work"])
+
+    def test_missing_path_walks_parents_and_suggests_matching_folders(self):
+        lister = self.set_lister({
+            "/srv/work": [
+                "/srv/work/app",
+                "/srv/work/misc",
+                "/srv/work/missing",
+                "/srv/work/other",
+            ],
+            "/srv": [],
+        })
+        missing = self.service.browse(
+            OWNER, {"target": "server", "path": "/srv/work/mis"}
+        )
+        self.assertEqual(missing["path"], "/srv/work/mis")
+        self.assertFalse(missing["exists"])
+        self.assertEqual(missing["directory"], "/srv/work")
+        self.assertEqual(
+            [item["name"] for item in missing["entries"]],
+            ["app", "misc", "missing", "other"],
+        )
+        self.assertEqual(
+            missing["suggestions"],
+            [
+                {"name": "misc", "path": "/srv/work/misc"},
+                {"name": "missing", "path": "/srv/work/missing"},
+            ],
+        )
+        self.assertEqual(
+            lister.calls, ["/srv/work/mis", "/srv/work"]
+        )
+
+        lister.calls.clear()
+        deep = self.service.browse(
+            OWNER,
+            {"target": "server", "path": "/srv/work/missing/deep"},
+        )
+        self.assertEqual(deep["directory"], "/srv/work")
+        self.assertEqual(
+            deep["suggestions"],
+            [{"name": "missing", "path": "/srv/work/missing"}],
+        )
+        self.assertEqual(
+            lister.calls,
+            ["/srv/work/missing/deep", "/srv/work/missing", "/srv/work"],
+        )
+
+    def test_browse_empty_path_uses_target_default_and_trims(self):
+        lister = self.set_lister({
+            self.settings.opencode_dir: [],
+        })
+        result = self.service.browse(
+            OWNER, {"target": "server", "path": "   "}
+        )
+        self.assertEqual(result["path"], self.settings.opencode_dir)
+        self.assertTrue(result["exists"])
+        self.assertEqual(result["entries"], [])
+        self.assertEqual(lister.calls, [self.settings.opencode_dir])
+
+        self.service.settings = replace(self.settings, opencode_dir="")
+        self.assert_run_error(
+            "invalid_path",
+            self.service.browse,
+            OWNER,
+            {"target": "server", "path": ""},
+        )
+
+    def test_browse_rejects_bad_inputs_and_fails_closed(self):
+        self.set_lister({"/srv/work": []})
+        for bad in (None, [], "x", 5, True):
+            with self.subTest(payload=bad):
+                self.assert_run_error(
+                    "invalid_request", self.service.browse, OWNER, bad
+                )
+        self.assert_run_error(
+            "invalid_request",
+            self.service.browse,
+            OWNER,
+            {"target": "server", "path": "/srv/work", "extra": "x"},
+        )
+        for target in (1, True, "laptop", "node:", "node:bad name", "node:missing"):
+            with self.subTest(target=target):
+                self.assert_run_error(
+                    "invalid_target",
+                    self.service.browse,
+                    OWNER,
+                    {"target": target, "path": "/srv/work"},
+                )
+        for path in (
+            1,
+            True,
+            ["/srv/work"],
+            "relative",
+            "/srv/\x00bad",
+            "/" + "x" * 1025,
+        ):
+            with self.subTest(path=path):
+                self.assert_run_error(
+                    "invalid_path",
+                    self.service.browse,
+                    OWNER,
+                    {"target": "server", "path": path},
+                )
+        self.assert_run_error(
+            "invalid_owner",
+            self.service.browse,
+            "   ",
+            {"target": "server", "path": "/srv/work"},
+        )
+
+        for lister, expected in (
+            (FakeDirectoryLister({}, error=RuntimeError("down")), "browse_failed"),
+            (FakeDirectoryLister({}), "browse_failed"),
+        ):
+            self.runner.opencode = lister
+            self.assert_run_error(
+                expected,
+                self.service.browse,
+                OWNER,
+                {"target": "server", "path": "/srv/work"},
+            )
+        self.runner.opencode = None
+        self.assert_run_error(
+            "browse_failed",
+            self.service.browse,
+            OWNER,
+            {"target": "server", "path": "/srv/work"},
+        )
+        self.runner.opencode = SimpleNamespace(
+            list_directory=lambda path: {"directory": "/srv/work", "entries": "bad"}
+        )
+        self.assert_run_error(
+            "browse_failed",
+            self.service.browse,
+            OWNER,
+            {"target": "server", "path": "/srv/work"},
+        )
+
+        empty = MiniAppTaskService(None, None, None, None, None)
+        self.assert_run_error(
+            "unavailable",
+            empty.browse,
+            OWNER,
+            {"target": "server", "path": "/srv/work"},
+        )
+
+
+class NodeTaskCase(TaskServiceCase):
+    def setUp(self):
+        super().setUp()
+        self.nodes = NodeService(NodeStore(self.db), clock=self.clock)
+        self.nodes.on_job_finished = self.service.on_node_job_finished
+        self.service.nodes = self.nodes
+        self.register_node("laptop")
+
+    def register_node(
+        self,
+        name="laptop",
+        *,
+        protocol="2",
+        opencode=True,
+        approved=True,
+        allowed=True,
+        info_dir="/Users/me/work",
+    ):
+        code = self.nodes.create_pairing()
+        caps = ["system.info"] + (["opencode"] if opencode else [])
+        self.nodes.register(code, name, "linux", caps)
+        if approved:
+            self.nodes.approve(name)
+            if opencode and not allowed:
+                self.nodes.allow(name, "opencode", False)
+        node = self.nodes.get(name)
+        self.nodes.poll(
+            node,
+            capabilities=caps,
+            info={"protocol": str(protocol), "opencode_dir": info_dir},
+        )
+        return self.nodes.get(name)
+
+    def node_jobs(self):
+        return self.nodes.store.jobs()
+
+    def local_payload(self, job_id):
+        row = self.jobs.find_by_id(job_id, user_id=OWNER)
+        return row, json.loads(row["payload"])
+
+
+class NodeBrowseAndTargetTests(NodeTaskCase):
+    def test_options_only_offer_approved_supported_opencode_nodes(self):
+        self.register_node("oldnode", protocol="1")
+        self.register_node("plain", opencode=False)
+        self.register_node("pending", approved=False)
+        options = self.service.options(OWNER)
+        self.assertEqual(
+            options["targets"],
+            [
+                {
+                    "id": "server",
+                    "name": "server",
+                    "online": True,
+                    "working_dir": self.settings.opencode_dir,
+                },
+                {
+                    "id": "node:laptop",
+                    "name": "laptop",
+                    "online": True,
+                    "working_dir": "/Users/me/work",
+                },
+            ],
+        )
+        self.clock.now += 100.0
+        offline = self.service.options(OWNER)
+        laptop = next(
+            item for item in offline["targets"] if item["id"] == "node:laptop"
+        )
+        self.assertFalse(laptop["online"])
+        self.assertEqual(laptop["working_dir"], "/Users/me/work")
+
+    def test_target_validation_checks_approval_opencode_and_protocol(self):
+        self.register_node("oldnode", protocol="1")
+        self.register_node("plain", opencode=False)
+        self.register_node("pending", approved=False)
+        preview = self.prepare(
+            task="на ноутбуке",
+            target="node:laptop",
+            working_dir="/Users/me/work/proj/../app",
+        )
+        self.assertEqual(preview["target"], "node:laptop")
+        self.assertEqual(preview["target_name"], "laptop")
+        self.assertEqual(preview["working_dir"], "/Users/me/work/app")
+        default = self.prepare(task="папка узла", target="node:laptop")
+        self.assertEqual(default["working_dir"], "/Users/me/work")
+        for target in (
+            "node:oldnode",
+            "node:plain",
+            "node:pending",
+            "node:missing",
+            "node:",
+            "node:bad name",
+            "laptop",
+        ):
+            with self.subTest(target=target):
+                self.assert_run_error(
+                    "invalid_target", self.prepare, target=target
+                )
+
+    def test_online_node_browse_submits_list_job_and_normalizes_preview(self):
+        preview_json = json.dumps(
+            {
+                "path": "/Users/me/work/proj",
+                "exists": True,
+                "directory": "/Users/me/work/proj",
+                "entries": [
+                    {"name": "src", "path": "/Users/me/work/proj/src"},
+                    {"name": "docs", "path": "/Users/me/work/proj/docs"},
+                    {"name": "bad", "path": "relative"},
+                ],
+                "suggestions": [],
+            }
+        )
+        job = SimpleNamespace(status=JOB_DONE, result=preview_json, cancel=False)
+        with mock.patch.object(
+            self.nodes, "wait_for_job", return_value=job
+        ) as waited:
+            result = self.service.browse(
+                OWNER,
+                {"target": "node:laptop", "path": "/Users/me/work/proj"},
+            )
+        self.assertEqual(
+            result,
+            {
+                "target": "node:laptop",
+                "path": "/Users/me/work/proj",
+                "exists": True,
+                "directory": "/Users/me/work/proj",
+                "entries": [
+                    {"name": "docs", "path": "/Users/me/work/proj/docs"},
+                    {"name": "src", "path": "/Users/me/work/proj/src"},
+                ],
+                "suggestions": [],
+            },
+        )
+        self.assertEqual(waited.call_count, 1)
+        (node_job_id,), kwargs = waited.call_args
+        self.assertEqual(kwargs, {"timeout": 5.0})
+        stored = self.nodes.job(node_job_id)
+        self.assertIsNotNone(stored)
+        self.assertEqual(stored.capability, OPENCODE)
+        self.assertEqual(
+            stored.args, {"action": "list", "path": "/Users/me/work/proj"}
+        )
+        self.assertEqual(stored.user_id, OWNER)
+        self.assertIs(stored.expected, False)
+        self.assertIs(stored.announce, False)
+        self.assertEqual(self.nodes.job(node_job_id).status, "queued")
+
+    def test_node_browse_offline_timeout_and_error_cases(self):
+        self.clock.now += 100.0
+        count = len(self.node_jobs())
+        self.assert_run_error(
+            "node_offline",
+            self.service.browse,
+            OWNER,
+            {"target": "node:laptop", "path": "/Users/me/work"},
+        )
+        self.assertEqual(len(self.node_jobs()), count)
+
+        self.register_node("second")
+        with mock.patch.object(
+            self.nodes,
+            "wait_for_job",
+            return_value=SimpleNamespace(
+                status=JOB_QUEUED, result="", cancel=False
+            ),
+        ):
+            self.assert_run_error(
+                "browse_timeout",
+                self.service.browse,
+                OWNER,
+                {"target": "node:second", "path": "/Users/me/work"},
+            )
+        cancel_job = self.node_jobs()[-1]
+        self.assertEqual(cancel_job.status, JOB_CANCELLED)
+
+        for job in (
+            SimpleNamespace(status=JOB_FAILED, result="boom", cancel=False),
+            SimpleNamespace(status=JOB_DONE, result="not json", cancel=False),
+            SimpleNamespace(
+                status=JOB_DONE,
+                result=json.dumps({
+                    "path": "relative",
+                    "directory": "/Users/me/work",
+                    "exists": True,
+                    "entries": [],
+                    "suggestions": [],
+                }),
+                cancel=False,
+            ),
+            None,
+        ):
+            with mock.patch.object(self.nodes, "wait_for_job", return_value=job):
+                self.assert_run_error(
+                    "browse_failed",
+                    self.service.browse,
+                    OWNER,
+                    {"target": "node:second", "path": "/Users/me/work"},
+                )
+
+        with mock.patch.object(
+            self.nodes, "submit", side_effect=NodeError("no room")
+        ):
+            self.assert_run_error(
+                "browse_failed",
+                self.service.browse,
+                OWNER,
+                {"target": "node:second", "path": "/Users/me/work"},
+            )
+        with mock.patch.object(
+            self.nodes, "submit", side_effect=RuntimeError("down")
+        ):
+            self.assert_run_error(
+                "unavailable",
+                self.service.browse,
+                OWNER,
+                {"target": "node:second", "path": "/Users/me/work"},
+            )
+
+
+class NodeTaskTests(NodeTaskCase):
+    def test_confirm_queues_node_job_tracks_result_and_retries(self):
+        preview = self.prepare(
+            task="  сборка на узле  ",
+            target="node:laptop",
+            working_dir="/Users/me/work/proj/../app",
+            agent="build",
+            model="opencode-go/model-a",
+            effort="low",
+        )
+        outcome = self.service.confirm(OWNER, preview["token"])
+        self.assertIs(outcome["reused"], False)
+        run_id = outcome["run_id"]
+        self.assertEqual(self.runner.starts, [])
+        jobs = self.node_jobs()
+        self.assertEqual(len(jobs), 1)
+        node_job = jobs[0]
+        self.assertEqual(
+            node_job.args,
+            {
+                "action": "run",
+                "task": "сборка на узле",
+                "directory": "/Users/me/work/app",
+                "agent": "build",
+                "model": "opencode-go/model-a",
+                "variant": "low",
+            },
+        )
+        self.assertEqual(node_job.capability, OPENCODE)
+        self.assertEqual(node_job.user_id, OWNER)
+        self.assertIs(node_job.expected, False)
+        self.assertIs(node_job.announce, False)
+        row, payload = self.local_payload(run_id)
+        self.assertEqual(row["status"], "running")
+        self.assertEqual(row["kind"], "agent")
+        self.assertIs(row["background"], True)
+        self.assertEqual(
+            payload,
+            {
+                "node": "laptop",
+                "node_job": node_job.id,
+                "target": "node:laptop",
+                "working_dir": "/Users/me/work/app",
+            },
+        )
+        live = self.service.get(OWNER, run_id)
+        self.assertEqual(live["status"], "running")
+        self.assertTrue(live["can_cancel"])
+        self.assertFalse(live["cancel_requested"])
+        self.assertFalse(live["retryable"])
+
+        node = self.nodes.get("laptop")
+        delivered = self.nodes.poll(
+            node,
+            capabilities=["system.info", "opencode"],
+            info={"protocol": "2", "opencode_dir": "/Users/me/work"},
+        )
+        self.assertEqual([item["id"] for item in delivered["jobs"]], [node_job.id])
+        self.assertEqual(self.nodes.job(node_job.id).status, "sent")
+        self.assertEqual(self.service.get(OWNER, run_id)["status"], "running")
+
+        self.assertTrue(
+            self.nodes.result(node, node_job.id, True, "готово\nвторая строка")
+        )
+        row, _ = self.local_payload(run_id)
+        self.assertEqual(row["status"], "done")
+        self.assertEqual(row["result"], "готово\nвторая строка")
+        self.assertEqual(row["error"], "")
+        got = self.service.get(OWNER, run_id)
+        self.assertEqual(got["status"], "done")
+        self.assertEqual(got["result"], "готово\nвторая строка")
+        self.assertFalse(got["can_cancel"])
+        self.assertFalse(got["cancel_requested"])
+        self.assertTrue(got["retryable"])
+
+        retry = self.service.retry_preview(OWNER, run_id)
+        self.assertNotEqual(retry["token"], preview["token"])
+        self.assertEqual(retry["target"], "node:laptop")
+        self.assertEqual(retry["target_name"], "laptop")
+        self.assertEqual(retry["working_dir"], "/Users/me/work/app")
+        self.assertEqual(retry["agent"], "build")
+        self.assertEqual(retry["model"], "opencode-go/model-a")
+        self.assertEqual(retry["effort"], "low")
+        self.assertEqual(
+            self.runs.inspect(retry["token"], OWNER)["state"], "pending"
+        )
+        second = self.service.confirm(OWNER, retry["token"])
+        self.assertIs(second["reused"], False)
+        self.assertEqual(len(self.node_jobs()), 2)
+        self.assertEqual(self.runner.starts, [])
+
+    def test_failed_node_result_is_retryable_and_callback_ignores_unknown(self):
+        preview = self.prepare(task="упадёт", target="node:laptop")
+        run_id = self.service.confirm(OWNER, preview["token"])["run_id"]
+        node_job = self.node_jobs()[-1]
+        node = self.nodes.get("laptop")
+        self.assertTrue(self.nodes.result(node, node_job.id, False, "boom"))
+        got = self.service.get(OWNER, run_id)
+        self.assertEqual(got["status"], "failed")
+        self.assertEqual(got["error"], "boom")
+        self.assertTrue(got["retryable"])
+        retry = self.service.retry_preview(OWNER, run_id)
+        self.assertEqual(retry["target"], "node:laptop")
+        self.service.on_node_job_finished(None)
+        self.service.on_node_job_finished("bad")
+        self.service.on_node_job_finished(999999)
+
+    def test_cancel_queued_and_sent_node_jobs_is_honest(self):
+        queued_preview = self.prepare(task="отменить в очереди", target="node:laptop")
+        queued_run = self.service.confirm(OWNER, queued_preview["token"])["run_id"]
+        self.assertEqual(
+            self.service.cancel(OWNER, queued_run), {"outcome": "requested"}
+        )
+        queued_job = self.node_jobs()[-1]
+        self.assertEqual(queued_job.status, JOB_CANCELLED)
+        row, _ = self.local_payload(queued_run)
+        self.assertEqual(row["status"], "cancelled")
+        got = self.service.get(OWNER, queued_run)
+        self.assertEqual(got["status"], "cancelled")
+        self.assertFalse(got["cancel_requested"])
+        self.assertFalse(got["can_cancel"])
+        self.assertEqual(
+            self.service.cancel(OWNER, queued_run), {"outcome": "not_running"}
+        )
+
+        sent_preview = self.prepare(task="отменить в работе", target="node:laptop")
+        sent_run = self.service.confirm(OWNER, sent_preview["token"])["run_id"]
+        sent_job = self.node_jobs()[-1]
+        node = self.nodes.get("laptop")
+        delivered = self.nodes.poll(
+            node,
+            capabilities=["system.info", "opencode"],
+            info={"protocol": "2", "opencode_dir": "/Users/me/work"},
+        )
+        self.assertIn(sent_job.id, [item["id"] for item in delivered["jobs"]])
+        self.assertEqual(
+            self.service.cancel(OWNER, sent_run), {"outcome": "requested"}
+        )
+        self.assertTrue(self.nodes.job(sent_job.id).cancel)
+        requested = self.service.get(OWNER, sent_run)
+        self.assertEqual(requested["status"], "running")
+        self.assertTrue(requested["cancel_requested"])
+        self.assertFalse(requested["can_cancel"])
+        self.assertEqual(
+            self.service.cancel(OWNER, sent_run), {"outcome": "requested"}
+        )
+        self.assertTrue(
+            self.nodes.result(node, sent_job.id, False, "остановлено")
+        )
+        done = self.service.get(OWNER, sent_run)
+        self.assertEqual(done["status"], "cancelled")
+        self.assertEqual(done["error"], "остановлено")
+        self.assertFalse(done["cancel_requested"])
+
+    def test_node_start_failures_are_failed_closed_and_clean_up(self):
+        preview = self.prepare(task="submit fails", target="node:laptop")
+        with mock.patch.object(
+            self.nodes, "submit", side_effect=NodeError("offline rejected")
+        ):
+            self.assert_run_error(
+                "start_failed", self.service.confirm, OWNER, preview["token"]
+            )
+        self.assertEqual(
+            self.runs.inspect(preview["token"], OWNER)["state"], "failed"
+        )
+        self.assertEqual(self.node_jobs(), [])
+        self.assertEqual(self.runner.starts, [])
+
+        preview2 = self.prepare(task="job store fails", target="node:laptop")
+        with mock.patch.object(
+            self.jobs, "create", side_effect=RuntimeError("db down")
+        ):
+            self.assert_run_error(
+                "start_failed", self.service.confirm, OWNER, preview2["token"]
+            )
+        jobs = self.node_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0].status, JOB_CANCELLED)
+        self.assertEqual(
+            self.runs.inspect(preview2["token"], OWNER)["state"], "failed"
+        )
+
+    def test_node_cancel_without_nodes_service_is_not_running(self):
+        preview = self.prepare(task="no nodes", target="node:laptop")
+        run_id = self.service.confirm(OWNER, preview["token"])["run_id"]
+        self.service.nodes = None
+        self.assertEqual(
+            self.service.cancel(OWNER, run_id), {"outcome": "not_running"}
+        )
+        self.assert_run_error("not_found", self.service.get, OTHER, run_id)
 
 
 if __name__ == "__main__":

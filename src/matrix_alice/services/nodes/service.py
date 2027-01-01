@@ -11,6 +11,7 @@ import base64
 import binascii
 import hashlib
 import secrets
+import threading
 import time
 from pathlib import Path
 
@@ -24,7 +25,9 @@ from ...core.nodes import (
     JOB_SENT,
     MAX_ARTIFACT_BYTES,
     MAX_RESULT_CHARS,
+    NODE_PROTOCOL,
     ONLINE_SEC,
+    OPENCODE,
     OPEN_JOBS,
     PENDING,
     READ_ONLY,
@@ -40,6 +43,7 @@ MAX_NODES = 20
 MAX_QUEUED = 20
 RESEND_GRACE_SEC = 30.0
 LOST_AFTER_SEC = 900.0
+MAX_POLL_WAIT_SEC = 25.0
 _CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
@@ -60,6 +64,10 @@ class NodeService:
         self.publish = publish or (lambda *args, **options: 0)
         self.clock = clock
         self.job_minutes = job_minutes
+        self._condition = threading.Condition(threading.RLock())
+        self._generation = 0
+        # Called with the node job id after a terminal transition, outside the lock.
+        self.on_job_finished = None
 
     # -- pairing ------------------------------------------------------------
 
@@ -108,13 +116,19 @@ class NodeService:
             raise NodeError(f"Нет устройства «{name}».")
         return node
 
+    def _changed(self) -> None:
+        self._generation += 1
+        self._condition.notify_all()
+
     def approve(self, name) -> list:
         """Accept a device together with what its own settings offer now."""
         node = self.get(name)
         if node.status != PENDING:
             raise NodeError("Это устройство уже подтверждено.")
         granted = node.capabilities or [SYSTEM_INFO]
-        self.store.update_node(node.id, status=APPROVED, allowed=granted)
+        with self._condition:
+            self.store.update_node(node.id, status=APPROVED, allowed=granted)
+            self._changed()
         return granted
 
     def allow(self, name, capability: str, allowed: bool = True) -> list:
@@ -124,7 +138,9 @@ class NodeService:
         granted = [c for c in node.allowed if c != capability]
         if allowed:
             granted.append(capability)
-        self.store.update_node(node.id, allowed=granted)
+        with self._condition:
+            self.store.update_node(node.id, allowed=granted)
+            self._changed()
         if not allowed:
             for job in self.store.jobs(OPEN_JOBS, node.id):
                 if job.capability == capability:
@@ -135,7 +151,9 @@ class NodeService:
         node = self.get(name)
         for job in self.store.jobs(OPEN_JOBS, node.id):
             self._close(job, JOB_CANCELLED, "устройство удалено")
-        self.store.delete_node(node.id)
+        with self._condition:
+            self.store.delete_node(node.id)
+            self._changed()
 
     def online(self, node) -> bool:
         return self.clock() - node.last_seen < ONLINE_SEC
@@ -169,28 +187,88 @@ class NodeService:
                expected: bool = False, announce: bool = True) -> int:
         """Queue a job. An offline device takes it when it comes back."""
         chosen = self.choose(capability, node)
-        if len(self.store.jobs(OPEN_JOBS, chosen.id)) >= MAX_QUEUED:
-            raise NodeError(f"У «{chosen.name}» слишком много незавершённых заданий.")
-        return self.store.add_job(chosen.id, capability, args, user_id, expected, announce)
+        with self._condition:
+            if len(self.store.jobs(OPEN_JOBS, chosen.id)) >= MAX_QUEUED:
+                raise NodeError(f"У «{chosen.name}» слишком много незавершённых заданий.")
+            job_id = self.store.add_job(
+                chosen.id, capability, args, user_id, expected, announce
+            )
+            self._changed()
+        return job_id
+
+    def job(self, job_id):
+        """One node job by id, or None."""
+        return self.store.job(job_id)
+
+    def protocol(self, node) -> int:
+        """The node agent protocol version announced in its last poll."""
+        try:
+            return int(str((node.info or {}).get("protocol") or "0"))
+        except (TypeError, ValueError):
+            return 0
+
+    def supports_protocol(self, node) -> bool:
+        return self.protocol(node) >= NODE_PROTOCOL
+
+    def opencode_nodes(self) -> list:
+        """Approved devices with OpenCode allowed and a supported agent."""
+        return [
+            node for node in self.store.nodes()
+            if node.status == APPROVED
+            and OPENCODE in node.usable()
+            and self.supports_protocol(node)
+        ]
+
+    def wait_for_job(self, job_id, timeout: float = 5.0):
+        """Wait until a node job ends or the timeout passes; return the job."""
+        try:
+            wanted = int(job_id)
+        except (TypeError, ValueError):
+            return None
+        deadline = time.monotonic() + max(0.0, float(timeout or 0.0))
+        while True:
+            with self._condition:
+                job = self.store.job(wanted)
+                if job is None or job.status not in OPEN_JOBS:
+                    return job
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return job
+                self._condition.wait(remaining)
 
     def announce(self, job_id) -> bool:
         """Nobody waits any more: tell the result in the chat. False when it ended."""
         return self.store.update_job(job_id, only_status=OPEN_JOBS, announce=True)
 
     def cancel(self, job_id) -> bool:
-        job = self.store.job(job_id)
-        if job is None or job.status not in OPEN_JOBS:
-            return False
-        if job.status == JOB_QUEUED:
-            return self._close(job, JOB_CANCELLED, "отменено")
-        return self.store.update_job(job.id, cancel=True)  # the device stops it
+        closed = None
+        with self._condition:
+            job = self.store.job(job_id)
+            if job is None or job.status not in OPEN_JOBS:
+                return False
+            if job.status == JOB_QUEUED:
+                if not self._mark_closed_locked(job, JOB_CANCELLED, "отменено"):
+                    return False
+                closed = job
+                result = True
+            else:
+                result = self.store.update_job(job.id, cancel=True)  # the device stops it
+                if result:
+                    self._changed()
+        if closed is not None:
+            self._after_close(closed, JOB_CANCELLED, "отменено", "")
+        return result
 
-    def _close(self, job, status: str, result: str, artifact: str = "") -> bool:
+    def _mark_closed_locked(self, job, status: str, result: str, artifact: str = "") -> bool:
         if not self.store.update_job(
             job.id, only_status=OPEN_JOBS, status=status, result=result[:MAX_RESULT_CHARS],
             artifact=artifact, finished_at=self.clock(),
         ):
             return False
+        self._changed()
+        return True
+
+    def _after_close(self, job, status: str, result: str, artifact: str) -> None:
         node = self.store.node(job.node_id)
         name = node.name if node else "?"
         self.publish(
@@ -200,13 +278,68 @@ class NodeService:
              "artifact": artifact, "node": name, "expected": job.expected},
             key=f"node-job:{job.id}", source="nodes", user_id=job.user_id, untrusted=True,
         )
+        callback = self.on_job_finished
+        if callable(callback):
+            try:
+                callback(job.id)
+            except Exception as exc:
+                log("node job finished hook failed", job.id, type(exc).__name__)
+
+    def _close(self, job, status: str, result: str, artifact: str = "") -> bool:
+        with self._condition:
+            if not self._mark_closed_locked(job, status, result, artifact):
+                return False
+        self._after_close(job, status, result, artifact)
         return True
 
     # -- what the device sends ----------------------------------------------
 
-    def poll(self, node, *, capabilities=None, info=None, running=()) -> dict:
-        """A heartbeat: answer with new jobs and the ones to stop."""
+    def poll(self, node, *, capabilities=None, info=None, running=(), wait=0.0) -> dict:
+        """A heartbeat: answer with new jobs and the ones to stop.
+
+        A device may long-poll (``wait`` up to 25 seconds).  The request wakes
+        as soon as a job is queued, a sent job is cancelled or the node's
+        permissions change.
+        """
+        try:
+            delay = float(wait or 0.0)
+        except (TypeError, ValueError):
+            delay = 0.0
+        if delay != delay or delay <= 0:  # NaN or non-positive
+            delay = 0.0
+        delay = min(delay, MAX_POLL_WAIT_SEC)
+        deadline = time.monotonic() + delay if delay else 0.0
+        while True:
+            with self._condition:
+                generation = self._generation
+            response = self._poll_once(
+                node, capabilities=capabilities, info=info, running=running
+            )
+            response.setdefault("jobs", [])
+            response.setdefault("cancel", [])
+            if (
+                delay <= 0
+                or response.get("status") != APPROVED
+                or response["jobs"]
+                or response["cancel"]
+            ):
+                return response
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if delay > 0:
+                    response["long_poll"] = True
+                return response
+            with self._condition:
+                if self._generation != generation:
+                    continue
+                self._condition.wait(remaining)
+
+    def _poll_once(self, node, *, capabilities=None, info=None, running=()) -> dict:
+        """One heartbeat pass: update presence and collect deliverable jobs."""
         now = self.clock()
+        node = self.store.node(node.id)
+        if node is None:
+            return {"status": REVOKED, "jobs": [], "cancel": []}
         changes = {"last_seen": now}
         new = []
         if capabilities is not None:
@@ -215,7 +348,7 @@ class NodeService:
                 new = [c for c in changes["capabilities"]
                        if c not in node.capabilities and c not in node.allowed]
         if isinstance(info, dict):
-            changes["info"] = {str(k)[:40]: str(v)[:200] for k, v in list(info.items())[:20]}
+            changes["info"] = {str(k)[:40]: str(v)[:300] for k, v in list(info.items())[:20]}
         came_back = node.status == APPROVED and not node.online
         if node.status == APPROVED:
             changes["online"] = True
@@ -255,7 +388,8 @@ class NodeService:
             if job.capability not in node.usable():
                 self._close(job, JOB_FAILED, "действие больше не разрешено")
                 continue
-            self.store.update_job(job.id, status=JOB_SENT, sent_at=now)
+            with self._condition:
+                self.store.update_job(job.id, status=JOB_SENT, sent_at=now)
             jobs.append({"id": job.id, "capability": job.capability, "args": job.args,
                          "timeout": int(self.job_minutes()) * 60})
         return {"status": APPROVED, "jobs": jobs, "cancel": cancel}

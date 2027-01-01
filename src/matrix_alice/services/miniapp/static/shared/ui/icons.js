@@ -12,6 +12,7 @@ const ICONS = {
   speaker: '<rect x="6" y="3" width="12" height="18" rx="5"/><circle cx="12" cy="14" r="3"/><path d="M10 7h4"/>',
   more: '<circle cx="5.500" cy="12" r="1.600"/><circle cx="12" cy="12" r="1.600"/><circle cx="18.500" cy="12" r="1.600"/>',
   server: '<rect x="4" y="4" width="16" height="7" rx="2.500"/><rect x="4" y="13" width="16" height="7" rx="2.500"/><path d="M8 7.500h.01M8 16.500h.01"/>',
+  folder: '<path d="M4 7.500A2.500 2.500 0 0 1 6.500 5h3l2 2h6A2.500 2.500 0 0 1 20 9.500v7A2.500 2.500 0 0 1 17.500 19h-11A2.500 2.500 0 0 1 4 16.500Z"/>',
   memory: '<path d="M7 4h10a2 2 0 0 1 2 2v14l-7-3.800L5 20V6a2 2 0 0 1 2-2Z"/>',
   settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   chat: '<path d="M4 12c0-4.400 3.600-7.500 8-7.500s8 3.100 8 7.500-3.600 7.500-8 7.500a9 9 0 0 1-2.800-.44L5 20.500l.9-3.400A7 7 0 0 1 4 12Z"/>',
