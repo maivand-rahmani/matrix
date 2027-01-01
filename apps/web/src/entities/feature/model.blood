@@ -228,6 +228,7 @@ pub fn groups() -> Vec<FeatureGroup> {
     })
     let g: Vec<FeatureItem> = []
     g.push(ready("Full command deck", "Status, sessions, agent and model switches, context, compact, jobs, result, cancel and more."))
+    g.push(ready("Telegram Mini App", "Owner-only control center on the same server, with confirmed agent runs and screens for today, tasks, goals, weather, speaker, server, memory and settings."))
     g.push(ready("Bot API widgets", "Rich widget screens, inline buttons, persistent bottom menu and choose-one prompts."))
     g.push(ready("Column remote", "/music controls playback, volume, next, stop, My Wave and mood."))
     g.push(optional("Voice in and out", "Speech-to-text and text-to-speech via Whisper, Yandex or an OpenAI-compatible endpoint."))
@@ -286,7 +287,6 @@ pub fn groups() -> Vec<FeatureGroup> {
     let g: Vec<FeatureItem> = []
     g.push(future("Matrix on Blood", "Near future: the agent itself moves to Blood. Python remains the supported runtime today."))
     g.push(caveat("Real-world 2.0 validation", "Phases 1-9 passed with automated tests and a stub model; live third-party checks are pending."))
-    g.push(absent("Telegram Mini App", "No full mini app yet; TELEGRAM_WEBAPP_URL only adds a link button."))
     g.push(absent("Speaker volume and rooms", "No room or device selection and no direct hardware-volume API; /music only relays louder or quieter voice commands to Alice."))
     g.push(absent("Google Calendar OAuth", "Calendars connect through CalDAV app passwords instead."))
     g.push(absent("Sending or deleting mail", "IMAP access is read-only by design."))
