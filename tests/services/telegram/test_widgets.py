@@ -308,6 +308,88 @@ class OpenMeteoTests(unittest.TestCase):
         self.assertEqual(city_from_timezone("Etc/UTC"), "")
         self.assertEqual(city_from_timezone("UTC"), "")
 
+    def test_extended_fields_default_when_the_response_is_older(self):
+        found = self.weather.forecast("Казань")
+        self.assertIsNone(found["feels"])
+        self.assertIsNone(found["humidity"])
+        self.assertIsNone(found["wind"])
+        self.assertEqual((found["sunrise"], found["sunset"]), ("", ""))
+        self.assertEqual(found["days"], [])
+        self.assertEqual(len(found["day_hours"]), 11)
+        self.assertTrue(all(not item[3] for item in found["day_hours"]))
+
+    def test_extended_weather_fields_are_read_for_the_app(self):
+        times = [
+            f"2027-01-{day:02d}T{hour:02d}:00"
+            for day in (1, 2, 3)
+            for hour in range(24)
+        ]
+        daily_counts = 7
+        extended = {
+            "current": {
+                "time": "2027-01-01T12:15",
+                "temperature_2m": -6.6,
+                "weather_code": 71,
+                "is_day": 1,
+                "apparent_temperature": -10.4,
+                "relative_humidity_2m": 84,
+                "wind_speed_10m": 5.6,
+            },
+            "hourly": {
+                "time": times,
+                "temperature_2m": [-7.0] * len(times),
+                "weather_code": [3] * len(times),
+                "is_day": [1 if 8 <= int(t[11:13]) < 20 else 0 for t in times],
+            },
+            "daily": {
+                "time": [f"2027-01-{day:02d}" for day in range(1, 8)],
+                "temperature_2m_max": [-5.2, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0],
+                "temperature_2m_min": [-11.4, -9.0, -8.0, -7.0, -6.0, -5.0, -4.0],
+                "weather_code": [71, 3, 2, 1, 0, 45, 61],
+                "sunrise": ["2027-01-01T08:12", "2027-01-02T08:11"],
+                "sunset": ["2027-01-01T16:05", "2027-01-02T16:06"],
+            },
+        }
+        urls = []
+        geocoding = {
+            "results": [{"name": "Казань", "latitude": 55.8, "longitude": 49.1}]
+        }
+
+        def request(method, url, **kwargs):
+            urls.append(url)
+            body = geocoding if "geocoding" in url else extended
+            return SimpleNamespace(status=200, json=lambda: body)
+
+        weather = OpenMeteo(
+            SimpleNamespace(request=request), clock=lambda: 0.0
+        )
+        found = weather.forecast("Казань")
+        self.assertEqual(found["feels"], -10)
+        self.assertEqual(found["humidity"], 84)
+        self.assertEqual(found["wind"], 6)
+        self.assertEqual((found["sunrise"], found["sunset"]), ("08:12", "16:05"))
+        self.assertEqual(len(found["day_hours"]), 24)
+        self.assertEqual(found["day_hours"][0][0], "13:00")
+        self.assertFalse(found["day_hours"][0][3])
+        self.assertTrue(found["day_hours"][10][3])
+        self.assertFalse(found["day_hours"][-1][3])
+        self.assertEqual(len(found["days"]), 7)
+        self.assertEqual(
+            found["days"][0],
+            {"date": "2027-01-01", "high": -5, "low": -11, "code": 71},
+        )
+        self.assertTrue(all(
+            url.startswith((
+                "https://api.open-meteo.com/",
+                "https://geocoding-api.open-meteo.com/",
+            ))
+            for url in urls
+        ))
+        self.assertIn("forecast_days=7", urls[-1])
+        self.assertIn("wind_speed_unit=ms", urls[-1])
+        self.assertIn("apparent_temperature", urls[-1])
+        self.assertIn("sunrise", urls[-1])
+
 
 if __name__ == "__main__":
     unittest.main()

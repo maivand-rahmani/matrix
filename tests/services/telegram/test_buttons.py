@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from matrix_alice.core.brain.tools import ToolContext
 from matrix_alice.services.brain import toolbox
+from matrix_alice.services.miniapp import MiniApp
 from matrix_alice.services.telegram.panels import keyboard_panel, speaker_rejects
 from tests.services.telegram.test_router import RouterFixture
 
@@ -81,6 +82,71 @@ class ScreenTests(RouterFixture):
         self.assertIn("WEBHOOK_SKILL_ID", self.cmd("/menu").text)
         self.make_router(webhook_skill_id="abc")
         self.assertNotIn("WEBHOOK_SKILL_ID", self.cmd("/menu").text)
+
+    def test_miniapp_button_is_only_added_for_the_owner_in_private(self):
+        app = SimpleNamespace(url="https://example.org/app", owners=lambda: {"100"})
+        self.router.miniapp = app
+        home = self.cmd("/menu")
+        self.assertEqual(
+            home.buttons[0],
+            [{
+                "text": "✨ Открыть приложение",
+                "web_app": {"url": "https://example.org/app?s=today"},
+            }],
+        )
+        weather = self.cmd("/weather")
+        self.assertEqual(
+            weather.buttons[0],
+            [{
+                "text": "✨ Открыть в приложении",
+                "web_app": {"url": "https://example.org/app?s=weather"},
+            }],
+        )
+        for reply in (
+            self.cmd("/menu", chat_id="-5", chat_type="group"),
+            self.cmd("/menu", chat_id="300", chat_type="private", user_id="300"),
+        ):
+            self.assertFalse(
+                any("web_app" in button for row in reply.buttons for button in row)
+            )
+
+    def test_miniapp_button_is_not_added_without_url_or_ownership(self):
+        self.router.miniapp = SimpleNamespace(url="", owners=lambda: {"100"})
+        reply = self.cmd("/menu")
+        self.assertFalse(
+            any("web_app" in button for row in reply.buttons for button in row)
+        )
+        self.router.miniapp = SimpleNamespace(
+            url="https://example.org/app", owners=lambda: {"999"}
+        )
+        reply = self.cmd("/menu")
+        self.assertFalse(
+            any("web_app" in button for row in reply.buttons for button in row)
+        )
+
+    def test_miniapp_button_uses_resolved_owner_ids(self):
+        self.make_router(
+            telegram_owner_user_ids="200",
+            telegram_chat_id="100",
+            telegram_alert_chat_id="300",
+            telegram_miniapp_url="https://example.org/app",
+        )
+        self.router.miniapp = MiniApp(self.router, self.settings, "1:abc")
+        owner = self.cmd("/menu", chat_id="200", user_id="200")
+        self.assertIn(
+            {
+                "text": "✨ Открыть приложение",
+                "web_app": {"url": "https://example.org/app?s=today"},
+            },
+            owner.buttons[0],
+        )
+        for chat_id in ("100", "300"):
+            reply = self.cmd(
+                "/menu", chat_id=chat_id, user_id=chat_id
+            )
+            self.assertFalse(
+                any("web_app" in button for row in reply.buttons for button in row)
+            )
 
 
 class ChoiceTests(RouterFixture):

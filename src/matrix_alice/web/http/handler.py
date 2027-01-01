@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ...core.dialogue.voice_markup import build_tts
 from ...observability import get_trace_id, log, trace_scope
+from ...services.miniapp import service as miniapp
 from ..yandex import CORS, parse_yandex_request, yandex_response_payload
 from . import api
 
@@ -329,10 +330,113 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         with trace_scope():
             self._do_GET()
 
+    def _miniapp(self):
+        app = getattr(self.application, "miniapp", None)
+        return app if app is not None and app.url else None
+
+    def _send(self, status, body: bytes, content_type: str, headers=()):
+        """A Mini App answer: never cached, and no cross-origin headers."""
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in headers:
+            self.send_header(name, value)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _request_has_body(self) -> bool:
+        if self.headers.get("Transfer-Encoding"):
+            return True
+        length = self.headers.get("Content-Length")
+        if length is None:
+            return False
+        try:
+            return int(length) != 0
+        except ValueError:
+            return True
+
+    def _miniapp_off(self):
+        """The app is off: refuse before reading or logging the request body."""
+        if self._request_has_body():
+            self.close_connection = True
+        payload = json.dumps({"error": "Mini App is off"}, ensure_ascii=False).encode()
+        self._send(404, payload, "application/json; charset=utf-8")
+
+    def _is_miniapp_asset_path(self, path: str) -> bool:
+        base = miniapp.ASSET_PATH.rstrip("/")
+        return path == base or path.startswith(miniapp.ASSET_PATH)
+
+    def _miniapp_asset(self, path: str, query: str = ""):
+        """Serve only the enumerated Mini App asset manifest."""
+        app = self._miniapp()
+        if app is None:
+            self._miniapp_off()
+            return
+        if self._request_has_body():
+            self.close_connection = True
+        if self.command != "GET":
+            status, error = 405, "method_not_allowed"
+        elif query:
+            status, error = 404, "not_found"
+        else:
+            asset = miniapp.get_asset(path)
+            if asset is None:
+                status, error = 404, "not_found"
+            else:
+                body, content_type = asset
+                self._send(200, body, content_type)
+                return
+        self._send(
+            status,
+            json.dumps({"error": error}).encode(),
+            "application/json; charset=utf-8",
+        )
+
+    def _miniapp_call(self, app):
+        """The body holds Telegram's sign-in data, so nothing of it is logged."""
+        if self.headers.get("Transfer-Encoding"):
+            length = -1
+        else:
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+        if not 0 <= length <= miniapp.MAX_BODY:
+            self.close_connection = True
+            status, payload = 413, {"error": "too_large"}
+        else:
+            status, payload = app.handle(self.rfile.read(length))
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self._send(status, body, "application/json; charset=utf-8")
+
     def _do_GET(self):
+        raw = urlsplit(self.path)
+        if self._is_miniapp_asset_path(raw.path):
+            self._miniapp_asset(raw.path, raw.query)
+            return
+        path = raw.path.rstrip("/")
+        if path == miniapp.PATH:
+            app = self._miniapp()
+            if app is None:
+                self._miniapp_off()
+            else:
+                if self._request_has_body():
+                    self.close_connection = True
+                self._send(
+                    200,
+                    app.html,
+                    "text/html; charset=utf-8",
+                    (("Content-Security-Policy", app.policy),),
+                )
+            return
         raw = self._body()
         self._log("GET", raw)
-        path = urlsplit(self.path).path.rstrip("/")
         if path == "/stats":
             self._stats()
             return
@@ -350,6 +454,10 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
 
     def do_HEAD(self):
         with trace_scope():
+            raw = urlsplit(self.path)
+            if self._is_miniapp_asset_path(raw.path):
+                self._miniapp_asset(raw.path, raw.query)
+                return
             self._body()
             self._log("HEAD", b"")
             self._respond({"status": "ok"})
@@ -368,7 +476,27 @@ class MatrixAliceHandler(BaseHTTPRequestHandler):
         self._respond(payload, status)
 
     def _do_POST(self):
-        path = urlsplit(self.path).path.rstrip("/")
+        raw = urlsplit(self.path)
+        if self._is_miniapp_asset_path(raw.path):
+            self._miniapp_asset(raw.path, raw.query)
+            return
+        path = raw.path.rstrip("/")
+        if path == miniapp.API_PATH:
+            app = self._miniapp()
+            if app is None:
+                self._miniapp_off()
+            else:
+                self._miniapp_call(app)
+            return
+        if path == miniapp.PATH:
+            if self._request_has_body():
+                self.close_connection = True
+            self._send(
+                405,
+                json.dumps({"error": "method_not_allowed"}).encode(),
+                "application/json; charset=utf-8",
+            )
+            return
         if path.startswith(api.PREFIXES):
             self._api(path)
             return

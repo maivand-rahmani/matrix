@@ -201,6 +201,8 @@ class Settings:
     telegram_export_ttl_seconds: int = 3600
     telegram_export_max_messages: int = 5000
     telegram_webapp_url: str = ""
+    # Public HTTPS address of this installation's Telegram Mini App.
+    telegram_miniapp_url: str = ""
     matrix_log_path: str = "/var/log/matrix-alice.log"
     opencode_log_path: str = ""
     caddy_log_path: str = ""
@@ -562,6 +564,9 @@ def load_settings() -> Settings:
         ),
         telegram_webapp_url=os.environ.get(
             "TELEGRAM_WEBAPP_URL", ""
+        ).strip(),
+        telegram_miniapp_url=os.environ.get(
+            "TELEGRAM_MINIAPP_URL", ""
         ).strip(),
         matrix_log_path=os.environ.get(
             "MATRIX_LOG_PATH", "/var/log/matrix-alice.log"

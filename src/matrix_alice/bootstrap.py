@@ -34,6 +34,7 @@ from .integrations.storage import (
     TelegramStore,
     UsageStore,
 )
+from .integrations.storage.miniapp_run_store import MiniAppRunStore
 from .integrations.system import SystemHealthCollector
 from .integrations.telegram import TelegramClient, read_telegram_token
 from .integrations.yandex.quasar import YandexQuasar
@@ -64,6 +65,8 @@ from .services.maintenance import MaintenanceService
 from .services.memory import MemoryService
 from .services.nodes import NodeService
 from .services.metrics import MetricsService
+from .services.miniapp import MiniApp
+from .services.miniapp.tasks import MiniAppTaskService
 from .services.notifications import NotificationService
 from .services.personal import DigestService, PersonalService, SchedulerService
 from .services.preferences import PreferenceService
@@ -127,6 +130,7 @@ class Application:
     goals: object | None = None
     nodes: object | None = None
     extensions: object | None = None
+    miniapp: MiniApp | None = None
     work_monitor: WorkMonitor | None = None
     scheduler: SchedulerService | None = None
     watchdog: HealthWatchdog | None = None
@@ -323,6 +327,24 @@ class Application:
             setter(bot_commands("ru"), language_code="ru")
         except Exception as exc:
             log("telegram setMyCommands failed", repr(exc))
+        self._sync_app_button(client)
+
+    def _sync_app_button(self, client):
+        """The button beside the message field opens the Mini App for the owner."""
+        setter = getattr(client, "set_chat_menu_button", None)
+        app = self.miniapp
+        if not callable(setter) or app is None:
+            return
+        button = (
+            {"type": "web_app", "text": "Matrix", "web_app": {"url": app.url}}
+            if app.url
+            else {"type": "default"}
+        )
+        for owner in sorted(app.owners()):
+            try:
+                setter(chat_id=int(owner), menu_button=button)
+            except Exception as exc:
+                log("telegram menu button failed", type(exc).__name__)
 
     def stop_background(self):
         self.stop_event.set()
@@ -1023,6 +1045,27 @@ def build_application(settings: Settings | None = None) -> Application:
         owner=lambda: owner_user_id(settings),
     )
 
+    miniapp = None
+    if telegram_token:
+        run_store = None
+        if db is not None:
+            try:
+                run_store = MiniAppRunStore(db)
+            except Exception as exc:
+                # This optional feature must not take down existing storage.
+                log("miniapp run store unavailable", type(exc).__name__)
+        run_service = MiniAppTaskService(
+            getattr(brain, "tasks", None),
+            run_store,
+            agent_settings,
+            jobs_store,
+            settings,
+        )
+        miniapp = MiniApp(
+            telegram_router, settings, telegram_token, tasks=run_service
+        )
+        telegram_router.miniapp = miniapp
+
     def _on_telegram_message(user_id, text):
         return telegram_on_message(conversation, registry, user_id, text)
 
@@ -1104,6 +1147,7 @@ def build_application(settings: Settings | None = None) -> Application:
         goals=goals_service,
         nodes=nodes_service,
         extensions=extensions,
+        miniapp=miniapp,
     )
 
 

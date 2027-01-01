@@ -27,6 +27,7 @@ from ...core.telegram.callbacks import (
     inline_keyboard,
     parse_callback_data,
     reply_keyboard,
+    webapp_button,
 )
 from ...core.telegram.commands import (
     Command,
@@ -939,7 +940,28 @@ class TelegramCommandRouter:
         reply = self.panels.render(name, ctx, language)
         if note and reply.text:
             reply.text = f"{reply.text}\n\n<i>{escape_html(note)}</i>"
+        self._add_app_button(ctx, name, reply)
         return self._as_edit(reply, ctx) if edit else reply
+
+    # The Mini App, set by the composition root when it has an address.
+    miniapp = None
+
+    def _add_app_button(self, ctx: TelegramContext, name: str, reply: TelegramReply) -> None:
+        """The owner's private screens open the same page in the Mini App."""
+        app = self.miniapp
+        if app is None or not app.url or not ctx.is_private or reply.suppress_reply:
+            return
+        if str(ctx.user_id or ctx.chat_id) not in app.owners():
+            return
+        # The page that shows what this screen shows.
+        page = {
+            "home": "today", "today": "today", "todos": "plan", "reminders": "plan",
+            "work": "plan", "weather": "weather", "speaker": "speaker", "server": "server",
+            "watch": "server", "memory": "memory", "settings": "settings",
+        }.get(name, "today")
+        label = tr(self._lang(ctx), "open_app" if name == "home" else "open_in_app")
+        row = [webapp_button(label, f"{app.url}?s={page}")]
+        reply.buttons = [row, *(reply.buttons or [])]
 
     def _brain_ready(self) -> bool:
         return self.brain_channel is not None and self.brain_channel.available

@@ -1,0 +1,6 @@
+/* weather page */
+.week{display:grid;grid-template-columns:76px 30px 34px 1fr 34px;align-items:center;gap:8px;padding:10px 0}
+.week+.week{border-top:1px solid var(--line)}
+.week .wx{color:var(--text)}
+.range{height:6px;border-radius:6px;background:var(--soft);position:relative}
+.range i{position:absolute;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#5ac8fa,#ffd60a,#ff9f0a)}

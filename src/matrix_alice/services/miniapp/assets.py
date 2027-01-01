@@ -1,0 +1,90 @@
+"""Explicit asset manifest for the Mini App's browser modules and styles.
+
+Requests are resolved by exact manifest lookup only.  No request path is ever
+joined to the static directory, so unknown, encoded, directory and traversal
+paths all fail closed with the same result.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import MappingProxyType
+
+_STATIC = Path(__file__).with_name("static")
+ASSET_PREFIX = "/app/assets/"
+
+_JS = "text/javascript; charset=utf-8"
+_CSS = "text/css; charset=utf-8"
+
+ASSET_MANIFEST = MappingProxyType({
+    "app/create-app.js": _JS,
+    "app/main.js": _JS,
+    "app/session.js": _JS,
+    "app/state.js": _JS,
+    "app/styles.css": _CSS,
+    "app/theme.js": _JS,
+    "shared/api/client.js": _JS,
+    "shared/i18n/index.js": _JS,
+    "shared/i18n/messages.js": _JS,
+    "shared/styles/base.css": _CSS,
+    "shared/styles/hero.css": _CSS,
+    "shared/styles/overlay.css": _CSS,
+    "shared/styles/tokens.css": _CSS,
+    "shared/telegram/bridge.js": _JS,
+    "shared/ui/confirm.js": _JS,
+    "shared/ui/dom.js": _JS,
+    "shared/ui/icons.js": _JS,
+    "shared/ui/kit.js": _JS,
+    "shared/ui/sheet.js": _JS,
+    "shared/ui/svg.js": _JS,
+    "shared/ui/toast.js": _JS,
+    "shared/ui/weather-art.js": _JS,
+    "features/add-entry/index.js": _JS,
+    "features/agent-run/agent-run.css": _CSS,
+    "features/agent-run/composer.js": _JS,
+    "features/agent-run/confirm.js": _JS,
+    "features/agent-run/index.js": _JS,
+    "features/agent-run/model.js": _JS,
+    "features/agent-run/run-panel.js": _JS,
+    "features/agent-run/status.js": _JS,
+    "features/task-actions/index.js": _JS,
+    "widgets/tab-bar/index.js": _JS,
+    "pages/memory/index.js": _JS,
+    "pages/more/index.js": _JS,
+    "pages/plan/goals-tab.js": _JS,
+    "pages/plan/index.js": _JS,
+    "pages/plan/reminders-tab.js": _JS,
+    "pages/plan/tasks-tab.js": _JS,
+    "pages/plan/work-tab.js": _JS,
+    "pages/server/index.js": _JS,
+    "pages/server/server.css": _CSS,
+    "pages/settings/index.js": _JS,
+    "pages/speaker/index.js": _JS,
+    "pages/speaker/speaker.css": _CSS,
+    "pages/today/index.js": _JS,
+    "pages/today/today.css": _CSS,
+    "pages/weather/index.js": _JS,
+    "pages/weather/weather.css": _CSS,
+})
+
+
+def get_asset(request_path: str) -> tuple[bytes, str] | None:
+    """Return ``(body, content_type)`` for an exact manifest path, or None."""
+    if not isinstance(request_path, str) or not request_path.startswith(ASSET_PREFIX):
+        return None
+    name = request_path[len(ASSET_PREFIX):]
+    if not name or any(ch in name for ch in ("\\", "%", "\x00", "?", "#")):
+        return None
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
+        return None
+    parts = name.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    content_type = ASSET_MANIFEST.get(name)
+    if content_type is None:
+        return None
+    try:
+        body = _STATIC.joinpath(*parts).read_bytes()
+    except OSError:
+        return None
+    return body, content_type

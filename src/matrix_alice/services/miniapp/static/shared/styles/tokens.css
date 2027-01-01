@@ -1,0 +1,25 @@
+:root{
+  --bg:var(--tg-theme-secondary-bg-color,#eff1f6);
+  --card:var(--tg-theme-section-bg-color,var(--tg-theme-bg-color,#fff));
+  --text:var(--tg-theme-text-color,#10131a);
+  --hint:var(--tg-theme-hint-color,#858b99);
+  --accent:var(--tg-theme-button-color,#3478f6);
+  --on-accent:var(--tg-theme-button-text-color,#fff);
+  --danger:var(--tg-theme-destructive-text-color,#ef4452);
+  --green:#2fbf71;--orange:#f59e0b;--violet:#7c5cff;
+  --soft:rgba(120,126,145,.13);--line:rgba(120,126,145,.18);
+  --glass:rgba(255,255,255,.74);--shadow:0 1px 2px rgba(20,24,40,.05),0 10px 30px -18px rgba(20,24,40,.28);
+  --top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  --bottom:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px));
+  --spring:cubic-bezier(.2,.9,.25,1.15);--ease:cubic-bezier(.22,.8,.24,1);
+}
+:root[data-scheme=dark]{
+  --bg:var(--tg-theme-secondary-bg-color,#0d0f14);
+  --card:var(--tg-theme-section-bg-color,var(--tg-theme-bg-color,#181b23));
+  --text:var(--tg-theme-text-color,#f3f5fa);
+  --soft:rgba(150,158,180,.16);--line:rgba(150,158,180,.16);
+  --glass:rgba(30,34,44,.76);--shadow:0 12px 32px -20px rgba(0,0,0,.8);
+}
+
+:root{color-scheme:light}
+:root[data-scheme=dark]{color-scheme:dark}

@@ -1,5 +1,6 @@
 import json
 import unittest
+from types import SimpleNamespace
 
 from matrix_alice.core.agent.model_policy import AgentModel
 from matrix_alice.integrations.http import HttpResponse
@@ -57,6 +58,261 @@ class OpenCodeClientTests(unittest.TestCase):
             pool.calls[0][2]["headers"]["Authorization"],
             "Basic dXNlcjpwYXNz",
         )
+
+    def test_create_session_strict_options_rejects_without_fallback(self):
+        pool = FakePool(
+            [
+                RuntimeError("model rejected"),
+                json_response({"data": {"id": "sid-1"}}),
+            ]
+        )
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        model = AgentModel("opencode-go", "deepseek-v4.1-flash-fast", "low")
+        with self.assertRaises(RuntimeError):
+            client.create_session(
+                "title",
+                "/dir",
+                model=model,
+                agent="build",
+                strict_options=True,
+            )
+        self.assertEqual(len(pool.calls), 1)
+        body = json.loads(pool.calls[0][2]["body"].decode())
+        self.assertEqual(
+            body["model"],
+            {
+                "providerID": "opencode-go",
+                "id": "deepseek-v4.1-flash-fast",
+                "variant": "low",
+            },
+        )
+        self.assertEqual(body["agent"], "build")
+
+    def test_create_session_strict_options_is_one_attempt_even_on_retryable(self):
+        pool = FakePool(
+            [
+                json_response({"error": "down"}, status=503),
+                json_response({"data": {"id": "sid-1"}}),
+            ]
+        )
+        client = OpenCodeClient(
+            "http://oc.test",
+            "user",
+            "pass",
+            default_timeout=5,
+            pool=pool,
+            retry_attempts=3,
+            sleep=lambda _: None,
+        )
+        with self.assertRaises(RuntimeError):
+            client.create_session(
+                "title", "/dir", model="opencode-go/model/low", strict_options=True
+            )
+        self.assertEqual(len(pool.calls), 1)
+
+    def test_create_session_strict_options_keeps_model_and_agent_with_permissions(self):
+        pool = FakePool([json_response({"data": {"id": "sid-1"}})])
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        sid = client.create_session(
+            "title",
+            "/dir",
+            model="opencode-go/model/high",
+            agent="build",
+            permissions=[{"action": "read", "resource": "*", "effect": "allow"}],
+            strict_options=True,
+        )
+        self.assertEqual(sid, "sid-1")
+        body = json.loads(pool.calls[0][2]["body"].decode())
+        self.assertEqual(
+            body["model"],
+            {
+                "providerID": "opencode-go",
+                "id": "model",
+                "variant": "high",
+            },
+        )
+        self.assertEqual(body["agent"], "build")
+        self.assertEqual(
+            body["permissions"],
+            [{"action": "read", "resource": "*", "effect": "allow"}],
+        )
+
+    def test_create_session_strict_options_rejects_malformed_models_without_request(self):
+        malformed = [
+            "provider",
+            "provider/",
+            "/provider/model",
+            "provider//model",
+            "provider/model/",
+            "provider/model low",
+            "provider/bad!model",
+            "provider/model/bad!variant",
+            "provider/model/low/extra",
+            "provider/model/low/extra/more",
+            {},
+            {"providerID": "provider"},
+            {"providerID": "", "id": "model"},
+            {"providerID": "provider", "id": ""},
+            {"providerID": "provider", "id": "model", "variant": ""},
+            {"providerID": "provider", "id": "model", "variant": 1},
+            {"providerID": 1, "id": "model"},
+            {"providerID": "provider", "id": "model/extra"},
+            {"providerID": "provider", "id": "model", "variant": "low/extra"},
+            {"providerID": "provider", "id": "bad!model"},
+            object(),
+            SimpleNamespace(provider="provider", model=""),
+            SimpleNamespace(provider="provider", model="model", variant=1),
+            SimpleNamespace(provider="provider", model="bad!model"),
+            AgentModel("", "model"),
+            AgentModel("provider", "model", "low/extra"),
+            AgentModel("provider", "bad!model"),
+            AgentModel("provider", "model", None),
+            123,
+            ["provider", "model"],
+            True,
+        ]
+        for model in malformed:
+            with self.subTest(model=model):
+                pool = FakePool(
+                    [json_response({"data": {"id": "sid-1"}})]
+                )
+                client = OpenCodeClient(
+                    "http://oc.test",
+                    "user",
+                    "pass",
+                    default_timeout=5,
+                    pool=pool,
+                )
+                with self.assertRaises(ValueError):
+                    client.create_session(
+                        "title",
+                        "/dir",
+                        model=model,
+                        strict_options=True,
+                    )
+                self.assertEqual(pool.calls, [])
+
+    def test_create_session_strict_options_accepts_exact_valid_refs(self):
+        cases = [
+            (
+                "opencode-go/model",
+                {"providerID": "opencode-go", "id": "model"},
+            ),
+            (
+                "opencode-go/model/high",
+                {
+                    "providerID": "opencode-go",
+                    "id": "model",
+                    "variant": "high",
+                },
+            ),
+            (
+                AgentModel("opencode-go", "model", "low"),
+                {
+                    "providerID": "opencode-go",
+                    "id": "model",
+                    "variant": "low",
+                },
+            ),
+            (
+                {"providerID": "opencode-go", "id": "model"},
+                {"providerID": "opencode-go", "id": "model"},
+            ),
+            (
+                {
+                    "providerID": "opencode-go",
+                    "id": "model",
+                    "variant": "max",
+                },
+                {
+                    "providerID": "opencode-go",
+                    "id": "model",
+                    "variant": "max",
+                },
+            ),
+            (
+                SimpleNamespace(
+                    provider="opencode-go", model="model", variant="medium"
+                ),
+                {
+                    "providerID": "opencode-go",
+                    "id": "model",
+                    "variant": "medium",
+                },
+            ),
+        ]
+        for model, expected in cases:
+            with self.subTest(model=model):
+                pool = FakePool(
+                    [json_response({"data": {"id": "sid-1"}})]
+                )
+                client = OpenCodeClient(
+                    "http://oc.test",
+                    "user",
+                    "pass",
+                    default_timeout=5,
+                    pool=pool,
+                )
+                sid = client.create_session(
+                    "title",
+                    "/dir",
+                    model=model,
+                    agent="build",
+                    strict_options=True,
+                )
+                self.assertEqual(sid, "sid-1")
+                self.assertEqual(len(pool.calls), 1)
+                body = json.loads(pool.calls[0][2]["body"].decode())
+                self.assertEqual(body["model"], expected)
+                self.assertEqual(body["agent"], "build")
+
+    def test_create_session_strict_options_empty_model_keeps_auto_default(self):
+        for model in (None, "", "   "):
+            with self.subTest(model=model):
+                pool = FakePool(
+                    [json_response({"data": {"id": "sid-1"}})]
+                )
+                client = OpenCodeClient(
+                    "http://oc.test",
+                    "user",
+                    "pass",
+                    default_timeout=5,
+                    pool=pool,
+                )
+                sid = client.create_session(
+                    "title",
+                    "/dir",
+                    model=model,
+                    agent="build",
+                    strict_options=True,
+                )
+                self.assertEqual(sid, "sid-1")
+                self.assertEqual(len(pool.calls), 1)
+                body = json.loads(pool.calls[0][2]["body"].decode())
+                self.assertNotIn("model", body)
+                self.assertEqual(body["agent"], "build")
+
+    def test_create_session_default_mode_keeps_agent_fallback(self):
+        pool = FakePool(
+            [
+                RuntimeError("agent rejected"),
+                json_response({"data": {"id": "sid-1"}}),
+            ]
+        )
+        client = OpenCodeClient(
+            "http://oc.test", "user", "pass", default_timeout=5, pool=pool
+        )
+        sid = client.create_session("title", "/dir", agent="build")
+        self.assertEqual(sid, "sid-1")
+        self.assertEqual(len(pool.calls), 2)
+        first = json.loads(pool.calls[0][2]["body"].decode())
+        second = json.loads(pool.calls[1][2]["body"].decode())
+        self.assertEqual(first["agent"], "build")
+        self.assertNotIn("agent", second)
 
     def test_set_model_and_empty_wait_response(self):
         pool = FakePool(

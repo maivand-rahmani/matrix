@@ -8,6 +8,7 @@ import time
 from urllib.parse import quote
 
 from ...core.safety.agent_policy import build_permission_rules
+from ...core.telegram.settings import parse_agent_model_ref
 from ...observability import log
 from ..http import HttpConnectionPool
 from .resilience import (
@@ -38,6 +39,50 @@ def _model_ref(model):
     if variant:
         ref["variant"] = variant
     return ref
+
+
+def _strict_model_ref(model):
+    """Validate an explicit strict model option without silent fallback."""
+    if model is None:
+        return None
+    if isinstance(model, str):
+        raw = model.strip()
+        if not raw:
+            return None
+        parts = raw.split("/")
+        if len(parts) not in (2, 3) or any(not part.strip() for part in parts):
+            raise ValueError("invalid model reference")
+        return _model_ref(parse_agent_model_ref(raw))
+
+    if isinstance(model, dict):
+        provider = model.get("providerID")
+        model_id = model.get("id")
+        variant = model.get("variant", "")
+        variant_present = "variant" in model
+    else:
+        provider = getattr(model, "provider", None)
+        model_id = getattr(model, "model", None)
+        variant = getattr(model, "variant", "")
+        variant_present = bool(variant)
+    if (
+        not isinstance(provider, str)
+        or not isinstance(model_id, str)
+        or not isinstance(variant, str)
+        or not provider.strip()
+        or not model_id.strip()
+    ):
+        raise ValueError("invalid model reference")
+    if variant_present and not variant.strip():
+        raise ValueError("invalid model reference")
+    provider = provider.strip()
+    model_id = model_id.strip()
+    variant = variant.strip()
+    if "/" in provider or "/" in model_id or "/" in variant:
+        raise ValueError("invalid model reference")
+    raw = f"{provider}/{model_id}"
+    if variant:
+        raw = f"{raw}/{variant}"
+    return _model_ref(parse_agent_model_ref(raw))
 
 
 def _model_key(model) -> str:
@@ -208,53 +253,74 @@ class OpenCodeClient:
             body["agent"] = agent_id
         return body
 
-    def create_session(self, title, directory, model=None, agent=None, permissions=None):
-        attempts = [(model, agent)]
-        if permissions is not None:
-            agent = None
-        if agent:
-            attempts.append((model, None))
-        # Text-only sessions keep the chosen model: the user picked it.
-        if model is not None and permissions is None:
-            attempts.append((None, agent))
-        if (model is not None or agent) and permissions is None and attempts[-1] != (None, None):
-            attempts.append((None, None))
-        last_error = None
+    def create_session(
+        self,
+        title,
+        directory,
+        model=None,
+        agent=None,
+        permissions=None,
+        *,
+        strict_options=False,
+    ):
         created = None
-        for index, (try_model, try_agent) in enumerate(attempts):
-            try:
-                _, created = self.request(
-                    "POST",
-                    "/api/session",
-                    self._session_payload(
-                        title, directory, try_model, try_agent, permissions
-                    ),
-                    timeout=30,
-                    retry_safe=True,
-                )
-                if index:
-                    log(
-                        "agent session created with fallback",
-                        _model_key(model) if model is not None else "",
-                        str(agent or ""),
-                        "fallback_model",
-                        _model_key(try_model) if try_model is not None else "",
-                        "fallback_agent",
-                        str(try_agent or ""),
-                    )
-                break
-            except Exception as exc:
-                last_error = exc
-                if try_model is None and try_agent is None and len(attempts) == 1:
-                    raise
-                log(
-                    "agent session option unavailable, retrying",
-                    _model_key(try_model) if try_model is not None else "",
-                    str(try_agent or ""),
-                    repr(exc),
-                )
+        if strict_options:
+            strict_model = _strict_model_ref(model)
+            _, created = self.request(
+                "POST",
+                "/api/session",
+                self._session_payload(
+                    title, directory, strict_model, agent, permissions
+                ),
+                timeout=30,
+                retry_safe=False,
+            )
         else:
-            raise last_error or RuntimeError("session create failed")
+            attempts = [(model, agent)]
+            if permissions is not None:
+                agent = None
+            if agent:
+                attempts.append((model, None))
+            # Text-only sessions keep the chosen model: the user picked it.
+            if model is not None and permissions is None:
+                attempts.append((None, agent))
+            if (model is not None or agent) and permissions is None and attempts[-1] != (None, None):
+                attempts.append((None, None))
+            last_error = None
+            for index, (try_model, try_agent) in enumerate(attempts):
+                try:
+                    _, created = self.request(
+                        "POST",
+                        "/api/session",
+                        self._session_payload(
+                            title, directory, try_model, try_agent, permissions
+                        ),
+                        timeout=30,
+                        retry_safe=True,
+                    )
+                    if index:
+                        log(
+                            "agent session created with fallback",
+                            _model_key(model) if model is not None else "",
+                            str(agent or ""),
+                            "fallback_model",
+                            _model_key(try_model) if try_model is not None else "",
+                            "fallback_agent",
+                            str(try_agent or ""),
+                        )
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    if try_model is None and try_agent is None and len(attempts) == 1:
+                        raise
+                    log(
+                        "agent session option unavailable, retrying",
+                        _model_key(try_model) if try_model is not None else "",
+                        str(try_agent or ""),
+                        repr(exc),
+                    )
+            else:
+                raise last_error or RuntimeError("session create failed")
         sid = (created or {}).get("data") or {}
         sid = sid.get("id") if isinstance(sid, dict) else None
         if not sid:

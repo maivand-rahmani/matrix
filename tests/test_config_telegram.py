@@ -39,6 +39,7 @@ class TelegramConfigTests(unittest.TestCase):
         self.assertEqual(settings.telegram_export_ttl_seconds, 3600)
         self.assertEqual(settings.telegram_export_max_messages, 5000)
         self.assertEqual(settings.telegram_webapp_url, "")
+        self.assertEqual(settings.telegram_miniapp_url, "")
 
     def test_telegram_env_overrides(self):
         env = {
@@ -77,6 +78,7 @@ class TelegramConfigTests(unittest.TestCase):
             "TELEGRAM_EXPORT_TTL_SECONDS": "60",
             "TELEGRAM_EXPORT_MAX_MESSAGES": "100",
             "TELEGRAM_WEBAPP_URL": "https://app.local",
+            "TELEGRAM_MINIAPP_URL": "  https://example.org/app  ",
         }
         with patch.dict(os.environ, env, clear=True):
             settings = load_settings()
@@ -115,6 +117,7 @@ class TelegramConfigTests(unittest.TestCase):
         self.assertEqual(settings.telegram_export_ttl_seconds, 60)
         self.assertEqual(settings.telegram_export_max_messages, 100)
         self.assertEqual(settings.telegram_webapp_url, "https://app.local")
+        self.assertEqual(settings.telegram_miniapp_url, "https://example.org/app")
 
 
 if __name__ == "__main__":

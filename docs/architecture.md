@@ -124,6 +124,7 @@ cli.py / __main__.py / app.py
 | `integrations/storage/audit_store.py` | Таблица `audit_events`:risk/decision/detail/trace_id, фильтры и очистка. |
 | `integrations/storage/outbox_store.py` | Таблицы `delivery_outbox` (очередь доставки с backoff/dedupe) и `bridge_state` (offset Telegram). |
 | `integrations/storage/telegram_store.py` | Таблицы `telegram_chats`, `channel_settings`, `telegram_actions`, `telegram_command_log`, `telegram_widgets` (не используется), `telegram_templates`, `telegram_export_jobs`, `telegram_processed_updates`, `telegram_alert_state`; миграции профилей, чаты/роли/уведомления, action-токены, дедупликация update, алерты. |
+| `integrations/storage/miniapp_run_store.py` | Таблица `miniapp_run_requests`: owner-scoped одноразовые подтверждения запуска (хранится только SHA-256 токена), атомарные `claim`/`invalidate_pending`/`mark_started`/`mark_failed`; неоднозначное состояние `starting` не сбрасывается автоматически. |
 | `integrations/yandex/quasar.py` | `YandexQuasar`: x-token → cookies/CSRF → `text_action` / `phrase_action`, кэш сессии (cookies/CSRF/device), `warm()`, fallback CSRF `/iot` ↔ `/quasar`, `chunk_text`. `requests` импортируется лениво. |
 | `integrations/yandex/login.py` | Одноразовый QR-вход для x-token (`matrix-alice login` и `scripts/yandex_login.py`). |
 | `integrations/telegram/client.py` | `TelegramClient` (Bot API через общий HTTP-пул): `send_message`/`edit_message_text`/`delete_message`/`send_chat_action`, `send_document`/`send_voice` (multipart), `get_file`/`download_file`, `send_rich_message`, `send_message_draft`, `send_checklist`, `set_my_commands`/`get_my_commands`, `set_chat_menu_button`/`get_chat_menu_button`, `get_webhook_info`/`delete_webhook`, `get_me`, `get_updates`; обработка 429 `retry_after`/403/409, токен не логируется. |
@@ -171,13 +172,37 @@ cli.py / __main__.py / app.py
 | `services/watchdog/service.py` | `HealthWatchdog`: периодический сбор health, проверка порогов (диск/память/сертификат/failed units), уведомление о новых проблемах и об их устранении, `snapshot()` для сводки. |
 | `services/jobs/service.py` | `JobService`: старт/финиш, `active`/`recent`, `format_status`, `format_result` («результат задачи N»), `recover_stale`, `purge_old`, `startup`, `stats`. |
 | `services/notifications/service.py` | `NotificationService`: отправка уведомлений сначала в Telegram, затем голосом (`tts`); для `tg:*` голосового fallback нет. |
+| `services/miniapp/` | `auth.py` — проверка подписанного Telegram `initData`; `service.py` — owner-only `/app` и `/app/api`; `screens.py` — данные экранов; `tasks.py` — подготовка/подтверждение/статус/отмена задач; `assets.py` — явный allowlist статических JS/CSS и строгий `get_asset()`; `static/` — браузерный ES-модульный фронтенд. |
+
+#### `services/miniapp/static/` — фронтенд Mini App
+
+Фронтенд собран на нативных ES-модулях без сборки и внешних зависимостей;
+слои идут сверху вниз, импорты только вниз и внутри своего слайса:
+
+- `app/` — композиционный корень (`create-app.js`), состояние, сессия API,
+  тема и `main.js`; только он собирает адаптеры, сервисы, фичи и страницы.
+- `pages/` — экраны (`today`, `plan` с вкладками, `weather`, `speaker`,
+  `more`, `server`, `memory`, `settings`), получают зависимости явно.
+- `widgets/` — переиспользуемые блоки интерфейса (`tab-bar`).
+- `features/` — пользовательские сценарии (`agent-run`, `add-entry`,
+  `task-actions`).
+- `shared/` — низкоуровневые API-клиент, i18n, Telegram-мост, UI-компоненты,
+  иконки, стили; не знает о верхних слоях.
+
+`index.html` подключает только внешние `/app/assets/app/styles.css` и
+`/app/assets/app/main.js`; CSP разрешает скрипты только с `self` и
+`https://telegram.org`. Набор отдаваемых файлов перечислен в
+`services/miniapp/assets.py`, поэтому произвольные файлы из `static/` не
+доступны по HTTP. Направление импортов, циклы, соответствие манифеста файлам
+и упаковку контролируют тесты `tests/services/miniapp/test_ui_architecture.py`
+и `ui_smoke.mjs`.
 
 ### `web/`
 
 | Подмодуль | Ответственность |
 |---|---|
 | `web/yandex/protocol.py` | `parse_yandex_request()` → `IncomingYandexRequest`; `yandex_response_payload(text, end_session)`; CORS-заголовки. |
-| `web/http/handler.py` | `MatrixAliceHandler`: `GET /` и `/health` (детальный health), `/readyz`, `GET /audit` и `/stats` (debug-guard), `HEAD`, `OPTIONS`, `POST /test`/`POST /jev` (debug-guard), `POST /` (guard + аудит отказов + Yandex Dialogs), trace-scope и редакция логов. |
+| `web/http/handler.py` | `MatrixAliceHandler`: `GET /` и `/health` (детальный health), `/readyz`, `GET /audit` и `/stats` (debug-guard), `HEAD`, `OPTIONS`, `POST /test`/`POST /jev` (debug-guard), `POST /` (guard + аудит отказов + Yandex Dialogs), `GET /app` и `/app/api`, `GET /app/assets/` по allowlist из `services/miniapp/assets.py` (query, traversal, каталоги и не-GET методы отклоняются), trace-scope и редакция логов. |
 | `web/http/server.py` | `AliceHTTPServer` (`ThreadingHTTPServer`, `daemon_threads`, `request_queue_size=128`, reuse address), `create_server`, `serve_forever`. |
 
 Эндпоинты:
@@ -194,6 +219,7 @@ cli.py / __main__.py / app.py
   `dialog`, `decision`, `new_session`); только локально.
 - `POST /jev` — посмотреть решение Jev (`command`, `user`); только локально.
 - `POST /` — webhook Yandex Dialogs (проходит `RequestGuard`).
+- `GET /app` — HTML Mini App (внешний CSS и module-скрипт, CSP); `GET /app/assets/...` — только файлы из allowlist; `POST /app/api` — подписанные owner-only запросы Mini App.
 - `HEAD /`, `OPTIONS *` — служебные ответы с CORS.
 
 ### `bootstrap.py`

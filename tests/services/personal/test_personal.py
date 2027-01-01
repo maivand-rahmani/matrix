@@ -158,6 +158,18 @@ class PersonalServiceTests(unittest.TestCase):
         reply = self.svc.handle("мои задачи", USER)
         self.assertIn("Список дел пуст", reply.text)
 
+    def test_reopen_todo_by_id_is_owner_scoped(self):
+        todo_id = self.store.add_todo(USER, "купить хлеб")
+        self.assertTrue(self.store.complete_todo_by_id(USER, todo_id))
+        self.assertFalse(self.store.reopen_todo_by_id("other-user", todo_id))
+        self.assertTrue(self.store.get_todo(USER, todo_id)["done"])
+        self.assertTrue(self.store.reopen_todo_by_id(USER, todo_id))
+        todo = self.store.get_todo(USER, todo_id)
+        self.assertFalse(todo["done"])
+        self.assertIsNone(todo["done_at"])
+        self.assertFalse(self.store.reopen_todo_by_id(USER, todo_id))
+        self.assertFalse(self.store.reopen_todo_by_id(USER, "not-an-id"))
+
     # -- notes ----------------------------------------------------------
 
     def test_notes(self):
