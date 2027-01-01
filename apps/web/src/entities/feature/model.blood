@@ -50,7 +50,7 @@ pub fn caveat(name: str, note: str) -> FeatureItem {
 pub fn groups() -> Vec<FeatureGroup> {
     let out: Vec<FeatureGroup> = []
     let g: Vec<FeatureItem> = []
-    g.push(ready("Telegram bot", "Full two-way bridge: commands, screens, buttons, voice, files, alerts and live drafts."))
+    g.push(ready("Telegram bot", "Full two-way bridge: commands, screens, buttons, voice, files and alerts."))
     g.push(ready("Alice voice skill", "Yandex Dialogs webhook with normalized Russian commands and a 4.5-second answer budget."))
     g.push(optional("Direct Quasar voice", "Speaks through your Station via the unofficial Yandex Quasar API and a one-time QR login."))
     g.push(optional("HTTP API", "Bearer-auth channel and event endpoints; disabled until MATRIX_API_TOKEN is set."))
