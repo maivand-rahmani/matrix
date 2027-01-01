@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from . import installation
@@ -15,8 +17,28 @@ from .terminal_views import update as update_view
 
 REPOSITORY = "https://github.com/maivand-rahmani/matrix.git"
 SERVER_SCRIPT = Path(__file__).with_name("templates") / "update_server.sh"
+AUTO_SCRIPT = SERVER_SCRIPT.with_name("auto_update.sh")
 LOCAL_TARGETS = ("here", "self", "local")
 MAIN_TARGETS = ("main", "server", "remote")
+AUTO_ACTIONS = {
+    "on": "on", "enable": "on", "off": "off", "disable": "off",
+    "status": "status", "run": "run", "now": "run", "selftest": "selftest",
+}
+AUTO_MINUTES = 15
+
+
+def parse(words) -> tuple[str, str | None]:
+    """The place to update and, for automatic updates, what to do with them."""
+    rest = list(words)
+    target = rest.pop(0) if rest and rest[0] in (*LOCAL_TARGETS, *MAIN_TARGETS) else "here"
+    if not rest:
+        return target, None
+    if rest[0] != "auto" or len(rest) > 2 or (len(rest) == 2 and rest[1] not in AUTO_ACTIONS):
+        raise ValueError(
+            "say `matrix update`, `matrix update main` or "
+            "`matrix update [main] auto on|off|status|run`"
+        )
+    return target, AUTO_ACTIONS[rest[1]] if len(rest) == 2 else "status"
 
 
 def register(sub):
@@ -25,13 +47,18 @@ def register(sub):
         help="update Matrix on this computer, or on the main server with `update main`",
         description="Update Matrix. With no arguments it updates this computer: it finds its\n"
         "own folder, gets the new code and restarts what runs it.\n"
-        "`update main` does the same on the main server, over SSH.",
+        "`update main` does the same on the main server, over SSH.\n\n"
+        "`update auto on` does it by itself from then on: every 15 minutes it\n"
+        "looks for a new version that passed its tests, installs it and goes back\n"
+        "to the previous one if it does not work. `update main auto on` sets the\n"
+        "same up on the server. Also: auto off, auto status, auto run.",
     )
     update.add_argument(
-        "target", nargs="?", default="here", type=str.lower,
-        choices=(*LOCAL_TARGETS, *MAIN_TARGETS), metavar="here|main",
-        help="here (default) or main; self and local mean here, server and remote mean main",
+        "words", nargs="*", type=str.lower, metavar="WHAT",
+        help="nothing or `here` for this computer, `main` for the server; "
+        "add `auto on|off|status|run` for automatic updates",
     )
+    update.add_argument("--server", action="store_true", help=argparse.SUPPRESS)
     update.add_argument("--check", action="store_true", help="only say whether an update exists")
     update.add_argument("--apply", action="store_true", help="install it (already the default)")
     update.add_argument("--force", action="store_true", help="redeploy even when nothing changed")
@@ -107,6 +134,8 @@ def _checkout(args, repo):
                 ) from exc
             current = _git(repo, "rev-parse", "HEAD")
             status = "local_ahead" if current != upstream else "updated"
+            if current != before:
+                result["previous"] = before
             result.update(current=current, upstream=upstream,
                           status="current" if current == before else status)
     return result
@@ -131,36 +160,17 @@ def _pip(args):
 
 # ── what runs the code ──────────────────────────────────────────────────────
 
-def _escaped(path: str, kind: str) -> str:
-    """A path the way install.sh writes it into a unit file or a plist."""
-    if kind == "unit":
-        return path.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
-    return path.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
-def _uses(file: Path, repo: Path, kind: str) -> bool:
-    try:
-        return _escaped(str(repo / "src"), kind) in file.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return False
-
-
 def _restart_node(repo: Path) -> list[str]:
     """Restart the background node that runs this checkout; say what happened."""
-    unit = Path.home() / ".config/systemd/user/matrix-node.service"
-    plist = Path.home() / "Library/LaunchAgents/matrix.node.plist"
-    if _uses(unit, repo, "unit"):
-        command = ["systemctl", "--user", "restart", "matrix-node.service"]
-        by_hand = "systemctl --user restart matrix-node"
-    elif _uses(plist, repo, "plist"):
-        command = ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/matrix.node"]
-        by_hand = "launchctl kickstart -k gui/$(id -u)/matrix.node"
-    else:
+    from .services.updates.node import node_service
+
+    service = node_service(repo)
+    if service is None:
         return []
     try:
-        _command(*command)
+        _command(*service["restart"])
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return [f"Restart the node yourself: {by_hand}"]
+        return [f"Restart the node yourself: {service['by_hand']}"]
     return ["The background node was restarted."]
 
 
@@ -219,19 +229,28 @@ def _main_destination() -> str | None:
     return destination or None
 
 
-def _main(args) -> int:
+def _main_server(args) -> str | None:
+    """Where the main Matrix is over SSH, or ``None`` when it is this computer."""
     from .node.agent import Agent
-    from .node.control import run_script
 
     agent = Agent()
     paired = bool(agent.load().get("server"))
     destination = agent.main_ssh()
     if not paired and not destination:
         if installation.server_here() or installation.compose_checkout():
-            return _local(args)  # this computer is the main one
+            return None
     destination = destination or _main_destination()
     if not destination:
         raise ValueError("say where the main Matrix is first: matrix node main USER@HOST")
+    return destination
+
+
+def _main(args) -> int:
+    from .node.control import run_script
+
+    destination = _main_server(args)
+    if destination is None:
+        return _local(args)  # this computer is the main one
     if not args.json:
         print(f"Updating the main Matrix on {destination}…" if args.apply
               else f"Checking the main Matrix on {destination}…", flush=True)
@@ -239,6 +258,149 @@ def _main(args) -> int:
         destination, SERVER_SCRIPT.read_text(encoding="utf-8"),
         ["apply" if args.apply else "check"], _script_env(args),
     )
+
+
+# ── automatic updates ───────────────────────────────────────────────────────
+
+def _auto(args, action: str) -> int:
+    if action == "selftest":
+        return _selftest()
+    if args.server:
+        return _auto_server(args, action)
+    if args.target in MAIN_TARGETS:
+        destination = _main_server(args)
+        if destination is not None:
+            from .node.control import run_script
+
+            return run_script(
+                destination, AUTO_SCRIPT.read_text(encoding="utf-8"), [action], _script_env(args),
+            )
+    elif not (installation.server_here() or installation.compose_checkout()):
+        return _auto_node(args, action)
+    # This computer is the server.
+    if not shutil.which("bash"):
+        raise ValueError("updating a server needs bash")
+    return subprocess.run(
+        ["bash", str(AUTO_SCRIPT), action], env={**os.environ, **_script_env(args)}, check=False,
+    ).returncode
+
+
+def _selftest() -> int:
+    """Older installations run this before they accept a version with this code."""
+    from .core.updates import next_step
+    from .integrations.system import schedule  # noqa: F401
+    from .node import agent, control, service  # noqa: F401
+    from .services.updates import auto, node, server  # noqa: F401
+
+    if next_step("a", "b", {}) != "update":
+        return 1
+    print("ok")
+    return 0
+
+
+def _auto_home() -> Path:
+    named = os.environ.get("MATRIX_AUTO_HOME")
+    return Path(named) if named else Path.home() / ".local/share/matrix-auto-update"
+
+
+def _schedule_env(source: Path) -> dict:
+    """What a scheduled run needs: it starts with almost no environment."""
+    env = {
+        "PYTHONPATH": str(source),
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(Path.home()),
+        "PYTHONUNBUFFERED": "1",
+    }
+    for name in ("MATRIX_AUTO_HOME", "MATRIX_NODE_DIR", "MATRIX_REPO", "MATRIX_REF",
+                 "MATRIX_DIR", "MATRIX_HEALTH_URL"):
+        if os.environ.get(name):
+            env[name] = os.environ[name]
+    return env
+
+
+def _root_without_password() -> bool:
+    if getattr(os, "geteuid", lambda: 0)() == 0:
+        return True
+    try:
+        return subprocess.run(
+            ["sudo", "-n", "true"], capture_output=True, check=False, timeout=30,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _auto_server(args, action: str) -> int:
+    from .services.updates.auto import UpdateError
+    from .services.updates.server import ServerTarget
+
+    home = _auto_home()
+    target = ServerTarget(home)
+    command = [sys.executable, "-m", "matrix_alice", "update", "auto", "run", "--server"]
+    if action == "on":
+        try:
+            found = target.check()  # fails now when there is no server to update
+        except UpdateError as exc:
+            raise ValueError(str(exc)) from exc
+        needs_root = found.get("mode") in ("staged", "copied") or installation.uses_system_unit(
+            Path(found.get("dir") or "/nonexistent"))
+        if needs_root and not _root_without_password():
+            raise ValueError(
+                "updating this server needs root; log in as root and run: matrix update auto on")
+    env = _schedule_env(target.repo / "src")
+    env["MATRIX_AUTO_HOME"] = str(home)
+    return _auto_action(args, action, target, home, command, env, where="main ", unattended=True)
+
+
+def _auto_node(args, action: str) -> int:
+    from .services.updates.node import CheckoutTarget
+
+    checkout = installation.is_checkout()
+    if action in ("on", "run"):
+        if sys.platform != "darwin" and not sys.platform.startswith("linux"):
+            raise ValueError("automatic updates need Linux or macOS; run `matrix update` by hand")
+        if not checkout:
+            raise ValueError(
+                "automatic updates need a Git checkout; install with: ./install.sh --node")
+    command = [sys.executable, "-m", "matrix_alice", "update", "auto", "run"]
+    return _auto_action(
+        args, action, CheckoutTarget(installation.ROOT), _auto_home(), command,
+        _schedule_env(installation.ROOT / "src"), where="", unattended=False,
+    )
+
+
+def _auto_action(args, action, target, home, command, env, *, where, unattended) -> int:
+    from .integrations.system import schedule
+    from .services.updates.auto import State, describe, run_once
+
+    if action == "run":
+        result = run_once(target, home)
+        stamp = time.strftime("%Y-%m-%d %H:%M")
+        print(json.dumps(result) if args.json else f"{stamp}  {describe(result)}")
+        return 1 if result["status"] in ("failed", "rolled_back", "gave_up", "blocked") else 0
+    if action == "on":
+        schedule.install(command, env, home / "auto-update.log",
+                         minutes=AUTO_MINUTES, unattended=unattended)
+    elif action == "off":
+        schedule.remove()
+    runner = schedule.installed()
+    last = State(home).load().get("last")
+    if args.json:
+        print(json.dumps({"enabled": bool(runner), "scheduler": runner, "last": last}))
+        return 0
+    ui = Style()
+    if runner:
+        print(f"Automatic updates are on: every {AUTO_MINUTES} minutes ({runner}).")
+        if action == "on":
+            print(ui.dim("  Only versions that passed their tests on GitHub are installed."))
+            print(ui.dim("  The first check is within a few minutes."))
+    else:
+        print("Automatic updates are off.")
+    if last and action != "off":
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(last.get("at", 0)))
+        print(f"  Last check {when}: {describe(last)}")
+    turn = "off" if runner else "on"
+    print(ui.dim(f"  Turn them {turn}: matrix update {where}auto {turn}"))
+    return 0
 
 
 # ── this computer ───────────────────────────────────────────────────────────
@@ -277,6 +439,13 @@ def _local(args) -> int:
     if installation.compose_checkout(repo) or installation.uses_system_unit(repo):
         return _server_here(args, repo)
     result = _checkout(args, repo)
+    if result.get("previous"):
+        from .services.updates.node import verify
+
+        problem = verify(repo)
+        if problem:
+            _git(repo, "reset", "--quiet", "--keep", result["previous"])
+            raise ValueError(f"{problem}, so the previous version was kept")
     # A running node may still hold code from before the checkout was updated.
     # Restart it (or tell the user how) even when the checkout is already current.
     active = args.apply and result["status"] in ("current", "updated", "local_ahead")
@@ -293,11 +462,15 @@ def _with(args, **changes):
 def run(args) -> int:
     if args.pip and args.repo is not None:
         raise ValueError("choose either --repo or --pip")
-    main = args.target in MAIN_TARGETS
+    target, auto = parse(args.words)
+    args = _with(args, target=target)
+    main = target in MAIN_TARGETS
     if main and (args.pip or args.repo is not None):
         raise ValueError("--repo and --pip describe this computer; drop them for `update main`")
     args = _with(args, apply=not args.check)
     try:
+        if auto:
+            return _auto(args, auto)
         return _main(args) if main else _local(args)
     except subprocess.TimeoutExpired as exc:
         raise ValueError("the update took too long and was stopped; run it again") from exc

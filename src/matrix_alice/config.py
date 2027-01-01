@@ -204,6 +204,7 @@ class Settings:
     telegram_tts_api_key: str = ""
     telegram_media_dir: str = "/root/.cache/matrix-alice/telegram-media"
     telegram_export_dir: str = "/root/.cache/matrix-alice/exports"
+    update_notice_path: str = "/root/.cache/matrix-alice/update-notice.json"
     telegram_export_ttl_seconds: int = 3600
     telegram_export_max_messages: int = 5000
     telegram_webapp_url: str = ""
@@ -567,6 +568,8 @@ def load_settings() -> Settings:
         telegram_media_dir=os.environ.get(
             "TELEGRAM_MEDIA_DIR", _beside_database("telegram-media")
         ).strip(),
+        # Written by the server's automatic updater, outside the program.
+        update_notice_path=_beside_database("update-notice.json"),
         telegram_export_dir=os.environ.get(
             "TELEGRAM_EXPORT_DIR", _beside_database("exports")
         ).strip(),

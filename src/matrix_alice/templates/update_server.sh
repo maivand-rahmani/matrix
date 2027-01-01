@@ -11,7 +11,11 @@
 # MATRIX_DIR                the Matrix checkout, when it cannot be found
 # MATRIX_FORCE=1            redeploy even when nothing changed
 # MATRIX_JSON=1             print one JSON line on stdout
+# MATRIX_COMMIT             install exactly this commit of MATRIX_REF
+# MATRIX_HEALTH_URL         where the server answers, when it cannot be worked out
 # SKIP_TESTS=1              do not run the tests before a copied deployment
+#
+# Exit status 3: the new version did not work and the previous one is back.
 set -euo pipefail
 
 ACTION="${1:-apply}"
@@ -29,6 +33,13 @@ die() {
   printf 'error: %s\n' "$1"
   [ -z "${2:-}" ] || printf '  try: %s\n' "$2"
   exit 1
+}
+
+# The new version was switched on, did not work and has been taken out again.
+rolled_back() {
+  printf 'error: %s\n' "$1"
+  [ -z "${2:-}" ] || printf '  try: %s\n' "$2"
+  exit 3
 }
 
 need() {
@@ -120,6 +131,10 @@ find_server() {
 
 latest_commit() {
   need git
+  if [ -n "${MATRIX_COMMIT:-}" ]; then
+    printf '%s\n' "$MATRIX_COMMIT"
+    return
+  fi
   local listing
   listing="$(git ls-remote --exit-code "$REPO" "refs/heads/$REF")" ||
     die "could not read $REF from the Matrix repository" "check this server's network access"
@@ -135,8 +150,8 @@ installed_commit() {
 
 report() { # status current latest
   if [ "${MATRIX_JSON:-}" = 1 ]; then
-    printf '{"mode":"%s","current":"%s","upstream":"%s","status":"%s"}\n' \
-      "$KIND" "$2" "$3" "$1" >&3
+    printf '{"mode":"%s","dir":"%s","current":"%s","upstream":"%s","status":"%s"}\n' \
+      "$KIND" "$DIR" "$2" "$3" "$1" >&3
     return
   fi
   local current="${2:0:12}" latest="${3:0:12}"
@@ -147,6 +162,62 @@ report() { # status current latest
   esac >&3
 }
 
+# ── health ──────────────────────────────────────────────────────────────────
+
+env_value() { # file name
+  [ -r "$1" ] || return 0
+  sed -n "s/^$2=//p" "$1" | tail -n 1
+}
+
+health_base() {
+  if [ -n "${MATRIX_HEALTH_URL:-}" ]; then
+    printf '%s' "${MATRIX_HEALTH_URL%/}"
+    return
+  fi
+  local host port=""
+  host="$(env_value "$DIR/.env" BIND_ADDRESS)"
+  case "$host" in "" | 0.0.0.0) host=127.0.0.1 ;; esac
+  if [ "$KIND" != staged ]; then
+    port="$(env_value "$DIR/.env" PORT)"
+    [ -n "$port" ] || port="$(env_value /etc/matrix-alice.env PORT)"
+  fi
+  printf 'http://%s:%s' "$host" "${port:-8080}"
+}
+
+answers() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS -m 5 -o /dev/null "$1" 2>/dev/null
+  else
+    python3 -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=5)' "$1" 2>/dev/null
+  fi
+}
+
+HEALTH=""
+
+# Only a server that answered before the update can be judged by its answers.
+health_before() {
+  local base
+  base="$(health_base)"
+  if answers "$base/readyz"; then
+    HEALTH="$base/readyz"
+  elif answers "$base/health"; then
+    HEALTH="$base/health"
+  fi
+}
+
+# It must come up, and still be there a little later.
+healthy() {
+  [ -n "$HEALTH" ] || return 0
+  local tries=$((${MATRIX_HEALTH_WAIT:-60} / 2 + 1))
+  while ! answers "$HEALTH"; do
+    tries=$((tries - 1))
+    [ "$tries" -gt 0 ] || return 1
+    sleep 2
+  done
+  sleep "${MATRIX_SETTLE:-15}"
+  answers "$HEALTH"
+}
+
 # ── updating each kind ──────────────────────────────────────────────────────
 
 clean_tree() {
@@ -154,11 +225,39 @@ clean_tree() {
     die "$DIR has local changes" "commit or stash them, then run again"
 }
 
+# Fast-forward to the newest commit, or to MATRIX_COMMIT.
+advance_checkout() {
+  git -C "$DIR" fetch --quiet "$REPO" "$REF" || die "could not download the update"
+  git -C "$DIR" merge --quiet --ff-only "${MATRIX_COMMIT:-FETCH_HEAD}" ||
+    die "$DIR has its own commits, so it cannot be fast-forwarded" "update that checkout by hand"
+}
+
+app_container() { (cd "$DIR" && docker compose ps -q app 2>/dev/null) || true; }
+
+# The installer rebuilds the container, waits for it and checks the settings.
+run_installer() { MATRIX_NONINTERACTIVE=1 bash "$DIR/install.sh" </dev/null; }
+
 update_docker() {
   clean_tree
-  # The installer pulls, rebuilds the container and checks the settings.
-  bash "$DIR/install.sh" update </dev/null ||
-    die "the update did not finish; see the lines above" "cd $DIR && docker compose logs --tail 50"
+  local before old unit="$HOME/.config/systemd/user/matrix-node.service"
+  local logs="cd $DIR && docker compose logs --tail 50"
+  before="$(git -C "$DIR" rev-parse HEAD)"
+  old="$(app_container)"
+  health_before
+  advance_checkout
+  if run_installer && healthy; then
+    [ ! -f "$unit" ] || systemctl --user restart matrix-node.service || true
+    return 0
+  fi
+  printf 'The new version did not work. Going back…\n'
+  git -C "$DIR" reset --quiet --keep "$before"
+  # A failed build leaves the old container in place: nothing was switched.
+  if [ -n "$old" ] && [ "$(app_container)" = "$old" ] && healthy; then
+    die "the update did not finish; the previous version is still running" "read the lines above"
+  fi
+  { run_installer && healthy; } ||
+    die "neither the new version nor the previous one started" "$logs"
+  rolled_back "the new version did not work; the previous one is back" "$logs"
 }
 
 restart_unit() {
@@ -174,21 +273,27 @@ update_checkout() {
   # Asked now: a new version that fails leaves the service inactive.
   if runs_from_unit "$DIR"; then unit=1; fi
   before="$(git -C "$DIR" rev-parse HEAD)"
-  git -C "$DIR" fetch --quiet "$REPO" "$REF" || die "could not download the update"
-  git -C "$DIR" merge --quiet --ff-only FETCH_HEAD ||
-    die "$DIR has its own commits, so it cannot be fast-forwarded" "update that checkout by hand"
+  [ -z "$unit" ] || health_before
+  advance_checkout
   if [ -z "$unit" ]; then
     [ "$(git -C "$DIR" rev-parse HEAD)" = "$before" ] ||
       printf '  Restart the server to use the new code.\n'
     return 0
   fi
-  restart_unit && return 0
+  restart_unit && healthy && return 0
   git -C "$DIR" reset --quiet --keep "$before"
   # Repeated failures can hit systemd's start limit.
   $SUDO systemctl reset-failed matrix-alice 2>/dev/null || true
   restart_unit ||
     die "neither the new version nor the previous one started" "journalctl -u matrix-alice -n 50"
-  die "the new version did not start; the previous one is back" "journalctl -u matrix-alice -n 50"
+  rolled_back "the new version did not start; the previous one is back" "journalctl -u matrix-alice -n 50"
+}
+
+# The deploy scripts run the tests; this script's own settings must not reach them.
+deploy_with() {
+  $SUDO env -u PYTHONPATH -u MATRIX_JSON -u MATRIX_COMMIT -u MATRIX_FORCE \
+    -u MATRIX_NONINTERACTIVE -u MATRIX_AUTO_HOME -u MATRIX_DIR -u MATRIX_REPO -u MATRIX_REF \
+    -u MATRIX_HEALTH_URL DEPLOY_LOCAL=1 SKIP_TESTS="${SKIP_TESTS:-0}" bash "$1" </dev/null
 }
 
 svc_up() { $SUDO sudo -u deploy bash -c "cd '$DIR' && exec '$SVC' up matrix-alice"; }
@@ -197,8 +302,11 @@ fetch_source() {
   need git
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/matrix-update.XXXXXX")"
   trap '$SUDO rm -rf "$WORK"' EXIT
-  git clone --quiet --depth 1 --branch "$REF" "$REPO" "$WORK/source" ||
+  git clone --quiet --depth 50 --branch "$REF" "$REPO" "$WORK/source" ||
     die "could not download the update" "check this server's network access"
+  [ -z "${MATRIX_COMMIT:-}" ] ||
+    git -C "$WORK/source" checkout --quiet --detach "$MATRIX_COMMIT" ||
+    die "could not find commit ${MATRIX_COMMIT:0:12} on $REF"
   LATEST="$(git -C "$WORK/source" rev-parse HEAD)"
 }
 
@@ -211,13 +319,17 @@ update_staged() {
     [ -e "$DIR/$item" ] && items+=("$item")
   done
   $SUDO tar -C "$DIR" -cf "$WORK/backup.tar" "${items[@]}"
-  if ! $SUDO env DEPLOY_LOCAL=1 SKIP_TESTS="${SKIP_TESTS:-0}" \
-    bash "$WORK/source/scripts/deploy_new.sh" </dev/null; then
+  health_before
+  if ! deploy_with "$WORK/source/scripts/deploy_new.sh" 2>&1 | tee "$WORK/deploy.log" ||
+    ! healthy; then
     printf 'Restoring the previous version…\n'
     $SUDO rm -rf "$DIR/src"
     $SUDO tar -C "$DIR" -xf "$WORK/backup.tar"
     svc_up || die "the update failed and the previous version did not start" \
       "sudo -u deploy $SVC logs matrix-alice"
+    # Without reaching `svc up` the running container was never replaced.
+    ! grep -q 'svc up' "$WORK/deploy.log" ||
+      rolled_back "the new version did not work; the previous one is back" "read the lines above"
     die "the update failed; the previous version is running again" "read the lines above"
   fi
   printf '%s\n' "$LATEST" | $SUDO tee "$DIR/$STAMP" >/dev/null
@@ -230,8 +342,7 @@ update_copied() {
   fetch_source
   grep -q DEPLOY_LOCAL "$WORK/source/scripts/deploy.sh" ||
     die "the $REF branch cannot deploy locally yet" "deploy it with scripts/deploy.sh"
-  $SUDO env DEPLOY_LOCAL=1 SKIP_TESTS="${SKIP_TESTS:-0}" \
-    bash "$WORK/source/scripts/deploy.sh" </dev/null ||
+  deploy_with "$WORK/source/scripts/deploy.sh" ||
     die "the update failed; see the lines above"
   printf '%s\n' "$LATEST" | $SUDO tee "$DIR/$STAMP" >/dev/null
 }
@@ -253,6 +364,14 @@ main() {
       report available "$current" "$latest"
     fi
     return
+  fi
+  # A checkout that already has the wanted commit, or is past it, stays as it is.
+  if [ -n "${MATRIX_COMMIT:-}" ] && { [ "$KIND" = docker ] || [ "$KIND" = checkout ]; }; then
+    git -C "$DIR" fetch --quiet "$REPO" "$REF" || die "could not download the update"
+    if git -C "$DIR" merge-base --is-ancestor "$MATRIX_COMMIT" HEAD 2>/dev/null; then
+      report current "$current" "$latest"
+      return
+    fi
   fi
   # A copied deployment is only rebuilt when there is something new. A checkout
   # is always applied, so what runs matches what was pulled.

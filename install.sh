@@ -472,7 +472,13 @@ update() {
 }
 
 cli_update() {
-  local check=0 json=0 branch remote ref current upstream status
+  local check=0 json=0 branch remote ref current upstream status word
+  # Automatic updates are managed by the program itself.
+  for word in "$@"; do
+    [ "$word" = auto ] || continue
+    PYTHON_BIN="$(find_python)"
+    PYTHONPATH="$DIR/src" MATRIX_DIR="$DIR" exec "$PYTHON_BIN" -m matrix_alice update "$@"
+  done
   while [ $# -gt 0 ]; do
     case "$1" in
       --check) check=1 ;;

@@ -10,7 +10,7 @@ from .core.autonomy import OFF
 from .core.preferences.model import timezone_from_name
 from .integrations.github import GitHubClient
 from .observability import log
-from .services.events import DeadlineSource, EventBus, GitHubSource
+from .services.events import DeadlineSource, EventBus, GitHubSource, UpdateNoticeSource
 from .services.goals import EventTriage, Executors, GoalEngine, Planner
 from .services.goals.working import working_memory
 from .services.memory.intelligence import MemoryIntelligence
@@ -118,14 +118,21 @@ def build_autonomy(
     )
 
     def triaged(events):
-        if config.autonomy != OFF:
+        # News about updates already goes straight to the owner.
+        events = [event for event in events if not event.type.startswith("api.update.")]
+        if events and config.autonomy != OFF:
             triage.handle(events)
+
+    def told_update(event):
+        notifier.notify(owner(), f"🔄 {event.subject[:300]}")
 
     bus.subscribe("waiting", ("*",), engine.on_event)
     bus.subscribe("tasks", ("task.finished",), engine.on_task)
     bus.subscribe("jobs", ("node.job.finished",), engine.on_job)
     bus.subscribe("deadlines", ("deadline",), engine.on_deadline)
     bus.subscribe("triage", TRIAGED, triaged, batch=True)
+    # From the server's updater, or published by a node's.
+    bus.subscribe("updates", ("update", "api.update"), told_update)
 
     if nodes is not None:
         nodes.publish = bus.publish
@@ -182,6 +189,7 @@ def build_autonomy(
         GitHubClient(lambda: secrets.get("github"), pool=pool), config, bus, state
     )
     deadlines = DeadlineSource(goals.store, bus)
+    updates = UpdateNoticeSource(settings.update_notice_path, bus)
 
     def unless_off(work):
         return lambda: work() if config.autonomy != OFF else None
@@ -191,6 +199,7 @@ def build_autonomy(
         ("stop unwanted work", 10.0, engine.halt),
         ("github", 600.0, unless_off(github.poll)),
         ("deadlines", 3600.0, unless_off(deadlines.poll)),
+        ("update news", 60.0, updates.poll),
         ("old events", 86400.0, lambda: bus.store.prune(time.time() - KEEP_EVENTS_SEC)),
         *periodic,
     ]

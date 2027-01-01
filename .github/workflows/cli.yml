@@ -23,4 +23,8 @@ jobs:
           matrix node --help
           matrix update --help
       - name: Test the local owner API and updater
-        run: python -m unittest -v tests.web.test_terminal tests.test_update_commands tests.test_shortcuts tests.test_setup_commands tests.test_node_cli tests.test_cli_speed
+        run: python -m unittest -v tests.web.test_terminal tests.test_update_commands tests.test_shortcuts tests.test_setup_commands tests.test_node_cli tests.test_cli_speed tests.test_auto_update
+      # Automatic updates only install commits whose checks pass: check everything.
+      - name: Test everything
+        if: runner.os == 'Linux'
+        run: ./scripts/test.sh

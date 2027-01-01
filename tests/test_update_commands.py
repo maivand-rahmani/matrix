@@ -246,7 +246,7 @@ esac""")
         self.commit("# broken\n")
 
         applied = self.script("apply", folder)
-        self.assertEqual(applied.returncode, 1, applied.stderr)
+        self.assertEqual(applied.returncode, 3, applied.stderr)
         self.assertIn("the previous one is back", applied.stderr)
         self.assertEqual(self.git(folder, "rev-parse", "HEAD"), before)
         self.assertEqual(state.read_text(encoding="utf-8"), "active\n")
