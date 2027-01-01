@@ -15,4 +15,4 @@ if SRC not in sys.path:
 from matrix_alice.cli import main  # noqa: E402
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:] or ["serve"]))

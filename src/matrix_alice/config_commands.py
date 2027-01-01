@@ -19,7 +19,7 @@ def read(path) -> dict:
 
 def register(sub):
     config = sub.add_parser("config", help="manage settings in the dotenv file")
-    actions = config.add_subparsers(dest="config_action", required=True)
+    actions = config.add_subparsers(dest="config_action", required=True, metavar="<action>")
     actions.add_parser("list", help="list configured variable names")
     set_value = actions.add_parser("set", help="set a value without echoing it")
     set_value.add_argument("key")

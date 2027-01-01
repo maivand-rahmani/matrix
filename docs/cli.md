@@ -113,6 +113,15 @@ For file-based logs, use `runtime start --log-file PATH` and `logs --file PATH -
 
 The terminal shares application operations with the Mini App. Telegram and Yandex sign-in, provider credentials, external task execution, and outbound delivery still depend on their respective integrations.
 
+## Finding commands and reading the output
+
+- `matrix --help` lists the commands grouped by purpose. `matrix <command> --help` shows one of them, including the management commands (`matrix goals --help`).
+- `matrix control FAMILY ACTION --help` names the `KEY=VALUE` fields an action takes.
+- A mistyped command gets a "did you mean" suggestion. Errors print `error:` and, where there is a next step, `try:`. Both go to stderr.
+- Answers are readable text. Scripts and agents should pass `--json` where a command has it, because the readable layout can change.
+- Colour is used only on a terminal. Piped output has none, and `NO_COLOR` turns it off.
+- Bare `matrix` shows the help on a terminal and still starts the server when stdin or stdout is not one. Use `matrix serve` in services and scripts.
+
 ## For agents and maintainers
 
 Operate a running Matrix through the CLI. Start with `matrix --help`, or run `matrix help` for management commands such as `models` and `providers`. Pass `--json` when available and check the exit code. Use `matrix runtime status --json` and `matrix screen system --json` for system state, `matrix models roles` for effective model assignments, `matrix providers` for provider readiness, and `matrix models list PROVIDER` for the provider catalog. Use the commands in the table for changes and honor any confirmation the application returns. A paired node routes owner commands through its configured main SSH destination.
