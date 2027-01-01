@@ -1,0 +1,332 @@
+"""Command-line entry point: webhook server and Yandex helper commands."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import sys
+
+from .config import load_settings
+from .integrations.yandex import DEFAULT_OUT, DEFAULT_QR
+
+
+# The same actions as the Telegram commands; "help" lists them all.
+MANAGEMENT = {
+    "goals": "long goals: list, add, show, pause, answer",
+    "models": "which model serves which process",
+    "providers": "model providers and their keys",
+    "autonomy": "how much Matrix does on its own",
+    "limits": "daily limits of background work",
+    "executor": "who does the long server steps",
+    "nodes": "your other computers",
+    "ext": "extensions",
+    "memory": "what Matrix remembers",
+    "events": "recent events and watched repositories",
+    "usage": "model calls, tokens and money",
+    "status": "the current state",
+    "history": "what was changed and when",
+    "help": "all management commands",
+}
+
+
+def _run_manage(area: str, words: list) -> int:
+    from .control_setup import open_console
+
+    console, db = open_console(load_settings())
+    try:
+        # Keys are typed here, hidden, and never go through a chat.
+        if area == "providers" and words[:1] == ["key"] and len(words) == 2:
+            provider = console.hub.providers().get(words[1])
+            if provider is None or not provider.secret:
+                print("no such provider, or it needs no key")
+                return 1
+            return _store_secret(lambda value: console.secrets.set(provider.secret, value))
+        if area == "ext" and words[:1] == ["secret"] and len(words) == 3:
+            return _store_secret(
+                lambda value: console.extensions.set_secret(words[1], words[2], value)
+            )
+        if area == "events" and words[:1] == ["token"]:
+            return _store_secret(lambda value: console.secrets.set("github", value))
+        reply = console.run(words if area == "help" and words else [area, *words])
+        print(reply.text)
+        return 0 if reply.ok else 1
+    finally:
+        db.close()
+
+
+def _store_secret(save) -> int:
+    value = getpass.getpass("key (hidden): ").strip()
+    if not value:
+        print("nothing entered, nothing changed")
+        return 1
+    try:
+        save(value)
+    except ValueError as exc:
+        print(f"not saved: {exc}")
+        return 1
+    print("saved")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="matrix-alice",
+        description="Matrix Alice: Yandex Station voice assistant backed by OpenCode.",
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    serve = sub.add_parser("serve", help="run the webhook server (default)")
+    serve.add_argument("--host", default=None, help="bind host (default 127.0.0.1)")
+    serve.add_argument("--port", type=int, default=None, help="bind port (default 8080)")
+
+    yandex = sub.add_parser("yandex", help="direct Yandex Station tools")
+    yandex_sub = yandex.add_subparsers(dest="yandex_action", required=True)
+    devices = yandex_sub.add_parser("devices", help="list Yandex devices")
+    devices.add_argument("--station", default=None)
+    command = yandex_sub.add_parser("command", help="send a text command to Alice")
+    command.add_argument("text")
+    command.add_argument("--station", default=None)
+    say = yandex_sub.add_parser("say", help="make the station speak text")
+    say.add_argument("text")
+    say.add_argument("--station", default=None)
+    test_speech = yandex_sub.add_parser(
+        "test-speech", help="check whether the station cuts long phrases"
+    )
+    test_speech.add_argument("--station", default=None)
+
+    login = sub.add_parser("login", help="one-time QR login for a Yandex x-token")
+    login.add_argument("--out", default=DEFAULT_OUT, help="where to save the x-token")
+    login.add_argument("--qr", default=DEFAULT_QR, help="where to save the QR image")
+    login.add_argument("--no-open", action="store_true", help="do not open the QR image")
+
+    stats = sub.add_parser("stats", help="print request metrics summary")
+    stats.add_argument("--days", type=int, default=7, help="window in days (default 7)")
+
+    init = sub.add_parser("init", help="create .env and your workspace files")
+    init.add_argument("folder", nargs="?", default=".")
+
+    sub.add_parser("doctor", help="check the settings and what is reachable")
+
+    for name, about in MANAGEMENT.items():
+        area = sub.add_parser(name, help=about, add_help=False)
+        area.add_argument("words", nargs=argparse.REMAINDER)
+
+    node = sub.add_parser("node", help="run this computer as a Matrix Node")
+    node_sub = node.add_subparsers(dest="node_action", required=True)
+    start = node_sub.add_parser(
+        "start", help="secondary mode: pair with your main Matrix and wait for its jobs"
+    )
+    join = node_sub.add_parser("join", help="only register with your main Matrix")
+    for command, required in ((start, False), (join, True)):
+        command.add_argument("--server", required=required,
+                             help="https://host or http://tailscale-host:8080")
+        command.add_argument("--code", required=required, help="one-time code from `nodes pair`")
+        command.add_argument("--name", default="", help="device name (default: host name)")
+        command.add_argument("--allow-shell", action="store_true",
+                             help="let the main Matrix run any command here")
+        command.add_argument("--allow-opencode", action="store_true", help="let it use OpenCode here")
+        command.add_argument("--read", action="append", default=[], metavar="FOLDER",
+                             help="folder it may read")
+        command.add_argument("--write", action="append", default=[], metavar="FOLDER",
+                             help="folder it may write to")
+    node_sub.add_parser("run", help="wait for jobs")
+    for word in ("allow", "deny"):
+        change = node_sub.add_parser(word, help=f"{word} something on this device")
+        change.add_argument("what", choices=("shell", "opencode", "read", "write", "command"))
+        change.add_argument("value", nargs="?", default="", help="folder, or NAME=command")
+    node_sub.add_parser("status", help="show the server and what this device allows")
+
+    return parser
+
+
+def _run_init(args) -> int:
+    from .setup_commands import init_project
+
+    created = init_project(args.folder)
+    print("\n".join(f"created {path}" for path in created) or "nothing to create")
+    print("Now fill in .env and data/workspace/*.md, then run `doctor`.")
+    return 0
+
+
+def _run_doctor() -> int:
+    from .setup_commands import MISSING, check_settings
+
+    rows = check_settings(load_settings())
+    for state, part, hint in rows:
+        print(f"{state:8} {part}" + (f": {hint}" if hint else ""))
+    return 1 if any(state == MISSING for state, _, _ in rows) else 0
+
+
+def _run_node(args) -> int:
+    from .node.agent import Agent, offered
+
+    agent = Agent()
+    try:
+        if args.node_action in ("allow", "deny"):
+            found = agent.allow(args.what, args.value, on=args.node_action == "allow")
+            print("this device offers: " + ", ".join(found))
+            return 0
+        if args.node_action == "status":
+            config = agent.load()
+            print(f"server: {config.get('server') or 'not joined'}")
+            print(f"name: {config.get('name') or '-'}")
+            print("this device offers: " + ", ".join(offered(config.get("allow") or {})))
+            return 0
+        if args.node_action in ("start", "join"):
+            for what, value in (
+                *(("shell", "") for _ in [1] if args.allow_shell),
+                *(("opencode", "") for _ in [1] if args.allow_opencode),
+                *(("read", folder) for folder in args.read),
+                *(("write", folder) for folder in args.write),
+            ):
+                agent.allow(what, value)
+            if args.server or args.code:
+                if not (args.server and args.code):
+                    print("give both --server and --code")
+                    return 2
+                name = agent.join(args.server, args.code, args.name)
+                print(f"joined as {name}. Now approve it in your main Matrix: /nodes approve {name}")
+            print("this device offers: " + ", ".join(offered(agent.load().get("allow") or {})))
+            print(f"change it with `node allow` / `node deny`, or in {agent.folder / 'config.json'}")
+            if args.node_action == "join":
+                return 0
+        agent.run()
+    except KeyboardInterrupt:
+        pass
+    except (ValueError, RuntimeError, OSError) as exc:
+        print(f"error: {exc}")
+        return 1
+    return 0
+
+
+def _build_yandex_cli(args):
+    from .integrations.yandex.quasar import YandexQuasar
+
+    settings = load_settings()
+    station_id = args.station or settings.yandex_station_id
+    return YandexQuasar(
+        token=settings.yandex_x_token or None,
+        station_id=station_id,
+        session_path=settings.yandex_session_path,
+        token_path=settings.yandex_x_token_path,
+        phrase_limit=settings.yandex_phrase_limit,
+    )
+
+
+# One phrase of about 300 characters that ends in a word easy to listen for.
+SPEECH_TEST = (
+    "Проверка длинной фразы: "
+    + ", ".join(f"это часть номер {number}" for number in range(1, 15))
+    + ", конец проверки."
+)
+
+
+def _run_yandex(args) -> int:
+    client = _build_yandex_cli(args)
+    if not client.available:
+        print("Yandex x-token is not configured")
+        return 2
+    if args.yandex_action == "devices":
+        data = client.devices()
+        for house in data.get("households") or []:
+            for device in house.get("all") or []:
+                qinfo = device.get("quasar_info") or {}
+                if qinfo.get("device_id") or "станц" in (device.get("name") or "").lower():
+                    print(
+                        device.get("name"),
+                        "| id=", device.get("id"),
+                        "| item_type=", device.get("item_type"),
+                        "| platform_id=", qinfo.get("device_id"),
+                        "| online=", device.get("online"),
+                    )
+        return 0
+    if args.yandex_action == "command":
+        client.send_command(args.text)
+        print("command sent")
+        return 0
+    if args.yandex_action == "say":
+        count = client.say(args.text)
+        print(f"sent {count} phrase(s)")
+        return 0
+    if args.yandex_action == "test-speech":
+        client.say(SPEECH_TEST, limit=len(SPEECH_TEST))
+        print(
+            f"Sent one phrase of {len(SPEECH_TEST)} characters.\n"
+            "If the speaker said «конец проверки», set YANDEX_PHRASE_LIMIT=500 "
+            "in .env.\nIf it stopped earlier, keep the default (100)."
+        )
+        return 0
+    return 2
+
+
+def _run_stats(args) -> int:
+    from .integrations.storage import MetricsStore, SqliteDatabase
+    from .services.metrics import MetricsService
+
+    settings = load_settings()
+    try:
+        days = max(1, int(getattr(args, "days", 7) or 7))
+    except (TypeError, ValueError):
+        days = 7
+    try:
+        db = SqliteDatabase(settings.storage_path)
+        try:
+            metrics = MetricsService(settings, MetricsStore(db))
+            summary = metrics.summary(days)
+        finally:
+            db.close()
+    except Exception as exc:
+        print(json.dumps({"error": str(exc)}, ensure_ascii=False, indent=2))
+        return 1
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command in (None, "serve"):
+        settings = load_settings()
+        changes = {}
+        if getattr(args, "host", None):
+            changes["host"] = args.host
+        if getattr(args, "port", None) is not None:
+            changes["port"] = args.port
+        if changes:
+            settings = settings.with_overrides(**changes)
+        from .bootstrap import run_server
+
+        run_server(settings)
+        return 0
+
+    if args.command == "init":
+        return _run_init(args)
+
+    if args.command in MANAGEMENT:
+        return _run_manage(args.command, args.words)
+
+    if args.command == "node":
+        return _run_node(args)
+
+    if args.command == "doctor":
+        return _run_doctor()
+
+    if args.command == "stats":
+        return _run_stats(args)
+
+    if args.command == "yandex":
+        return _run_yandex(args)
+
+    if args.command == "login":
+        from .integrations.yandex import login
+
+        return login(args.out, args.qr, args.no_open)
+
+    parser.print_help()
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

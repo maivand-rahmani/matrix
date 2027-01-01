@@ -1,0 +1,17 @@
+[Unit]
+Description=Caddy (Matrix Alice HTTPS front)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/root
+ExecStart=/usr/local/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --force
+Restart=always
+RestartSec=3
+TimeoutStopSec=10s
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target

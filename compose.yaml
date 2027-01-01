@@ -1,0 +1,27 @@
+# Run anywhere with Docker:
+#   PYTHONPATH=src python3 -m matrix_alice init   # creates .env and data/workspace
+#   (fill them in)
+#   docker compose up -d --build
+#   docker compose exec app python3 -m matrix_alice doctor
+services:
+  app:
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    extra_hosts:
+      # Lets the container reach OpenCode running on this machine.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

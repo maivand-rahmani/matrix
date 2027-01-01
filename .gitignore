@@ -1,0 +1,16 @@
+# Local snapshots contain secrets and runtime state pulled from VPS.
+backups/
+live-state/
+.DS_Store
+.vscode/
+__pycache__/
+*.pyc
+
+# Local runtime, database and environment artifacts.
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+.env
+.venv/
+.coverage
+data/

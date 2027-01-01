@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matrix: личный ИИ-агент на вашем сервере</title>
+<meta name="description" content="Matrix это открытый личный ИИ-агент, который живёт на вашем сервере: Telegram и Алиса, долгие цели, память, ваши компьютеры.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b7a4b'/><path d='M7 23V9l9 9 9-9v14' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<style>
+:root {
+  --bg: #fbfbf9; --panel: #ffffff; --text: #15181a; --muted: #5b6368;
+  --line: #e4e5e0; --accent: #0b7a4b; --accent-text: #ffffff; --code: #f1f2ed;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1110; --panel: #141a18; --text: #e9eeeb; --muted: #9aa6a0;
+    --line: #243029; --accent: #35c283; --accent-text: #06140d; --code: #0a0f0d;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main, header, footer { max-width: 920px; margin: 0 auto; padding: 0 20px; }
+a { color: var(--accent); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px; }
+.logo { font-weight: 700; letter-spacing: .02em; color: var(--text); text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: 18px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.1; letter-spacing: -.02em; margin: 48px 0 16px; text-wrap: balance; }
+h2 { font-size: 28px; line-height: 1.2; letter-spacing: -.01em; margin: 72px 0 8px; }
+h3 { font-size: 18px; margin: 0 0 6px; }
+.lead { font-size: 20px; color: var(--muted); max-width: 640px; margin: 0 0 28px; }
+.sub { color: var(--muted); margin: 0 0 24px; max-width: 640px; }
+.button {
+  display: inline-block; border: 1px solid var(--accent); border-radius: 10px;
+  padding: 11px 20px; font: inherit; font-weight: 600; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); text-decoration: none;
+}
+.button.quiet { background: transparent; color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.card ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; }
+.card li + li { margin-top: 4px; }
+.flow { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+.flow ol { margin: 0; padding-left: 22px; }
+.flow li + li { margin-top: 8px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tabs button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 999px; padding: 8px 18px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+}
+.tabs button[aria-selected="true"] { background: var(--text); color: var(--bg); border-color: var(--text); }
+.snippet { position: relative; margin: 12px 0; }
+pre {
+  margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 12px;
+  padding: 16px; overflow-x: auto; font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.snippet pre { padding-top: 48px; }
+.snippet.wrap pre { white-space: pre-wrap; }
+.copy {
+  position: absolute; top: 8px; right: 8px; font: 13px/1 system-ui, sans-serif; font-weight: 600;
+  padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--text); cursor: pointer;
+}
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--code); border-radius: 5px; padding: 1px 5px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+details { border-bottom: 1px solid var(--line); padding: 14px 0; }
+summary { cursor: pointer; font-weight: 600; }
+details p { color: var(--muted); margin: 8px 0 0; }
+footer { color: var(--muted); font-size: 15px; padding-top: 64px; padding-bottom: 40px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="#">Matrix</a>
+  <nav>
+    <a href="#features">Что умеет</a>
+    <a href="#install">Установка</a>
+    <a href="#nodes">Второй компьютер</a>
+    <a href="https://github.com/maivand-rahmani/matrix">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <h1>Личный ИИ-агент, который живёт на вашем сервере</h1>
+  <p class="lead">Пишите ему в Telegram или говорите через Алису. Он помнит, чего вы хотите добиться, продолжает работу между разговорами и спрашивает, прежде чем сделать что-то опасное.</p>
+  <div class="actions">
+    <a class="button" href="#install">Установить</a>
+    <a class="button quiet" href="https://github.com/maivand-rahmani/matrix">Код на GitHub</a>
+  </div>
+
+  <h2 id="features">Что умеет</h2>
+  <p class="sub">Часть возможностей выключена, пока вы не добавите нужный ключ или пароль приложения.</p>
+  <div class="grid">
+    <section class="card">
+      <h3>Разговор</h3>
+      <ul>
+        <li>Telegram: экраны с кнопками, ответ виден, пока пишется</li>
+        <li>Алиса: навык на телефоне и колонке, свой пульт колонки</li>
+        <li>Говорит вслух, пока работает</li>
+        <li>Голосовые сообщения, если подключить распознавание и синтез</li>
+        <li>Отвечает на русском или английском</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Долгие цели</h3>
+      <ul>
+        <li>Разбивает цель на шаги и ведёт её сам</li>
+        <li>Возвращается к ней между разговорами и после перезапуска</li>
+        <li>Задаёт вопросы, когда без вас нельзя</li>
+        <li>Вы решаете, насколько он действует сам: от «только наблюдать» до «делать»</li>
+        <li>Дневные лимиты на расход и тихие часы</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Память</h3>
+      <ul>
+        <li>Факты о вас, проекты, прошлые разговоры</li>
+        <li>Различает подтверждённое вами и догадки</li>
+        <li>Личное лежит в ваших файлах, а не в коде</li>
+        <li>Можно спросить, что он помнит, и велеть забыть</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>День и дела</h3>
+      <ul>
+        <li>Напоминания, в том числе повторяющиеся, и список дел</li>
+        <li>Почта: только читает, не отправляет и не удаляет</li>
+        <li>Календарь по CalDAV: смотрит и добавляет события</li>
+        <li>Короткая сводка «мой день» и погода</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Всегда на связи</h3>
+      <ul>
+        <li>Сам проверяет новое и пишет, только если есть что сказать</li>
+        <li>Замечает близкие события и сроки</li>
+        <li>Следит за диском, памятью и службами сервера</li>
+        <li>Если задача упала, сам разбирается почему</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Сервер и код</h3>
+      <ul>
+        <li>Задачи на сервере и с кодом через OpenCode, в фоне</li>
+        <li>Результат приходит сам, чат остаётся свободным</li>
+        <li>Читает веб-страницы</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Любая модель</h3>
+      <ul>
+        <li>OpenCode Go, OpenAI, Anthropic, OpenRouter</li>
+        <li>Локальные: Ollama, LM Studio и совместимые</li>
+        <li>Своя модель для каждого внутреннего процесса</li>
+        <li>На платные запасные модели сам не переключается</li>
+        <li>Настройка из Telegram или терминала без перезапуска</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Ваши компьютеры</h3>
+      <ul>
+        <li>Второй компьютер подключается к основному Matrix</li>
+        <li>Что ему можно, решаете на самом компьютере</li>
+        <li>Входящие порты на нём не нужны</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h3>Свои расширения</h3>
+      <ul>
+        <li>Инструменты на любом языке и MCP-серверы</li>
+        <li>Свои инструкции для повторяющихся дел</li>
+        <li>Источники событий, модели и каналы</li>
+        <li>Новое расширение выключено, пока вы его не включите</li>
+      </ul>
+    </section>
+  </div>
+
+  <h2>Как это устроено</h2>
+  <div class="flow">
+    <ol>
+      <li>Вы пишете в Telegram или говорите Алисе.</li>
+      <li>Быстрая модель отвечает сама или берёт инструмент: напоминание, память, почту, календарь.</li>
+      <li>Тяжёлую работу он отдаёт OpenCode или вашему второму компьютеру и присылает результат.</li>
+      <li>Нужно ли ваше «да», решает код, а не модель.</li>
+    </ol>
+  </div>
+
+  <h2 id="install">Установка</h2>
+  <p class="sub">Нужны Linux-сервер с Docker и ключ OpenCode Go (другие модели можно подключить потом). Telegram, Алиса, почта и календарь подключаются по желанию.</p>
+
+  <div class="tabs" role="tablist" aria-label="Способ установки">
+    <button role="tab" id="tab-manual" aria-controls="manual" aria-selected="true">Вручную</button>
+    <button role="tab" id="tab-agent" aria-controls="agent" aria-selected="false">Своему агенту</button>
+  </div>
+
+  <div id="manual" role="tabpanel" aria-labelledby="tab-manual">
+    <div class="snippet">
+      <button class="copy" type="button" data-copy="cmd">Скопировать</button>
+      <pre><code id="cmd">git clone https://github.com/maivand-rahmani/matrix.git matrix
+cd matrix
+./install.sh</code></pre>
+    </div>
+    <p class="sub">Установщик спросит ключи, запустит Docker и проверит настройки. Всё ваше лежит в <code>.env</code> и <code>data/workspace</code>. Повторный запуск применяет изменения.</p>
+  </div>
+
+  <div id="agent" role="tabpanel" aria-labelledby="tab-agent" hidden>
+    <p class="sub">Нажмите кнопку и отправьте текст своему агенту, который умеет работать на сервере: Claude Code, OpenCode, Codex и подобным.</p>
+    <div class="snippet wrap">
+      <button class="copy" type="button" data-copy="prompt">Скопировать для агента</button>
+      <pre><code id="prompt">Установи Matrix на этот сервер.
+1. Репозиторий: https://github.com/maivand-rahmani/matrix. Клонируй его в ~/matrix и прочитай docs/install.md, раздел «Если устанавливает ИИ-агент».
+2. Проверь git, Docker и Docker Compose. Ничего не устанавливай и не меняй в системе без моего согласия.
+3. Запусти MATRIX_NONINTERACTIVE=1 ./install.sh: он создаст .env и остановится.
+4. Не проси присылать ключи в чат и не выводи содержимое .env. Скажи, какие строки мне заполнить, и дождись, пока я это сделаю.
+5. Запусти ./install.sh ещё раз и покажи, что настроено и чего не хватает.</code></pre>
+    </div>
+  </div>
+
+  <p class="sub">Обновить: <code>./install.sh update</code>. Остановить, сохранив данные: <code>./install.sh uninstall</code>. Подробнее в <a href="https://github.com/maivand-rahmani/matrix/blob/main/docs/install.md">инструкции</a>.</p>
+
+  <h2 id="nodes">Второй компьютер</h2>
+  <p class="sub">Ноутбук или ещё один сервер становится помощником основного Matrix. Docker там не нужен, только git и Python 3.10 или новее.</p>
+  <p>Напишите боту <code>/nodes pair</code>, он даст код на 10 минут. Затем на втором компьютере выполните:</p>
+  <div class="snippet">
+    <button class="copy" type="button" data-copy="node">Скопировать</button>
+    <pre><code id="node">git clone https://github.com/maivand-rahmani/matrix.git matrix
+cd matrix
+./install.sh --node --server https://ИМЯ-СЕРВЕРА.ts.net --code КОД</code></pre>
+  </div>
+  <p class="sub">Бот пришлёт кнопку, чтобы подтвердить устройство. Соединение идёт только по домашней сети или Tailscale.</p>
+  <div class="table">
+    <table>
+      <thead><tr><th>Добавьте к команде</th><th>Что сможет основной Matrix</th></tr></thead>
+      <tbody>
+        <tr><td>ничего</td><td>видеть сведения о системе</td></tr>
+        <tr><td><code>--read ПАПКА</code></td><td>читать файлы в этой папке</td></tr>
+        <tr><td><code>--write ПАПКА</code></td><td>писать файлы в эту папку</td></tr>
+        <tr><td><code>--allow-opencode</code></td><td>запускать там OpenCode</td></tr>
+        <tr><td><code>--allow-shell</code></td><td>выполнять любые команды</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Вопросы</h2>
+  <details>
+    <summary>Где хранятся мои данные?</summary>
+    <p>На вашем сервере: база и файлы в папке <code>data</code>, ключи в <code>.env</code>. Тексты запросов уходят провайдеру модели, а сообщения проходят через Telegram или Яндекс, если вы их подключили.</p>
+  </details>
+  <details>
+    <summary>Может ли он что-то сломать?</summary>
+    <p>Перед разрушительными действиями он спрашивает подтверждение, а после чтения чужого текста спрашивает перед любым изменением. Это не песочница: то, что разрешено OpenCode или второму компьютеру, они выполнить могут.</p>
+  </details>
+  <details>
+    <summary>Сколько это стоит?</summary>
+    <p>Вы платите за свой сервер и за модель у выбранного провайдера. Распознавание и синтез голоса в Telegram обычно тоже платные.</p>
+  </details>
+  <details>
+    <summary>Обязательна ли Алиса?</summary>
+    <p>Нет. Хватит одного Telegram. Навыку Алисы нужен публичный HTTPS и свой навык в Яндекс Диалогах.</p>
+  </details>
+  <details>
+    <summary>Что Алиса не умеет?</summary>
+    <p>Навык не может заговорить первым и должен ответить за 4,5 секунды. Речь на колонке идёт через неофициальный API Яндекса и может перестать работать.</p>
+  </details>
+</main>
+
+<footer>Matrix работает на вашем сервере. Код и документация: <a href="https://github.com/maivand-rahmani/matrix">GitHub</a>.</footer>
+
+<script>
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const select = (tab) => tabs.forEach((other) => {
+  const active = other === tab;
+  other.setAttribute('aria-selected', active);
+  document.getElementById(other.getAttribute('aria-controls')).hidden = !active;
+});
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => select(tab));
+  tab.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    select(next);
+    next.focus();
+  });
+});
+document.querySelectorAll('[data-copy]').forEach((button) => {
+  const label = button.textContent;
+  button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      button.textContent = 'Скопировано';
+    } catch {
+      getSelection().selectAllChildren(source);
+      button.textContent = 'Выделено, скопируйте';
+    }
+    setTimeout(() => { button.textContent = label; }, 2000);
+  });
+});
+</script>
+</body>
+</html>

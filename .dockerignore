@@ -1,0 +1,7 @@
+# Only the code goes into the image; secrets and state stay on the host.
+*
+!requirements.txt
+!app.py
+!src
+**/__pycache__
+**/*.pyc
