@@ -52,8 +52,9 @@ class NodeCLITests(unittest.TestCase):
             ssh.return_value.returncode = 23
             self.assertEqual(forward("matrix-main", words), 23)
             invocation = ssh.call_args.args[0]
-            self.assertEqual(invocation[:4], ["ssh", "-T", "--", "matrix-main"])
-            self.assertIn(shlex.join(words), invocation[4])
+            self.assertEqual(invocation[:2], ["ssh", "-T"])
+            self.assertEqual(invocation[-3:-1], ["--", "matrix-main"])
+            self.assertIn(shlex.join(words), invocation[-1])
             with self.assertRaises(ValueError):
                 forward("-ProxyCommand=bad", words)
 

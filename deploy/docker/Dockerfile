@@ -11,6 +11,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ ./src/
 COPY app.py ./
+# The container is read-only and writes no .pyc files, so compile them now:
+# otherwise every `matrix` command compiles the sources again before it starts.
+RUN python3 -m compileall -q src app.py
 
 # Application state lives only in the /data bind mount; compose runs the
 # container as the unprivileged deploy:devs (1001:1002) user.

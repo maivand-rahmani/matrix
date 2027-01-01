@@ -79,6 +79,8 @@ To offer the SSH destination during guided setup, create the invitation with `ma
 
 The pairing code registers a worker. SSH authorizes operator commands separately. Worker lifecycle commands such as `node run`, `node status`, and `node allow` work on the local device, as do `update`, `init`, `serve` and `runtime start`. Other commands run on the main machine once SSH is configured; on a terminal, Matrix asks for the destination the first time. Use `matrix --local COMMAND` when you specifically want to run a command on this device.
 
+On macOS and Linux, forwarded commands share one SSH connection: after the first command, the next ones skip the login. The connection closes two minutes after the last command. While it is open, another program running as you can use it without logging in again; set `MATRIX_SSH_REUSE=0` if you want a fresh login every time, for example to confirm each one on a security key.
+
 ## Native setup on Linux, macOS, and Windows
 
 With [pipx](https://pipx.pypa.io/) installed, run these from the repository directory to install the command for your user:
