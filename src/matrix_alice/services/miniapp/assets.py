@@ -7,6 +7,7 @@ paths all fail closed with the same result.
 
 from __future__ import annotations
 
+from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
 
@@ -14,9 +15,6 @@ from ... import __version__
 
 _STATIC = Path(__file__).with_name("static")
 ASSET_PREFIX = "/app/assets/"
-ASSET_VERSION = "v" + __version__
-VERSIONED_ASSET_PREFIX = ASSET_PREFIX + ASSET_VERSION + "/"
-_ASSET_PREFIXES = (VERSIONED_ASSET_PREFIX, ASSET_PREFIX)
 
 _JS = "text/javascript; charset=utf-8"
 _CSS = "text/css; charset=utf-8"
@@ -84,6 +82,21 @@ ASSET_MANIFEST = MappingProxyType({
     "pages/weather/index.js": _JS,
     "pages/weather/weather.css": _CSS,
 })
+
+
+def _content_digest() -> str:
+    digest = sha256()
+    for name in sorted(ASSET_MANIFEST):
+        digest.update(name.encode("utf-8"))
+        digest.update((_STATIC / name).read_bytes())
+    return digest.hexdigest()[:10]
+
+
+# Versioned URLs are cached as immutable, so they must change with the content,
+# not only with the release number.
+ASSET_VERSION = f"v{__version__}-{_content_digest()}"
+VERSIONED_ASSET_PREFIX = ASSET_PREFIX + ASSET_VERSION + "/"
+_ASSET_PREFIXES = (VERSIONED_ASSET_PREFIX, ASSET_PREFIX)
 
 
 def get_asset(request_path: str) -> tuple[bytes, str] | None:

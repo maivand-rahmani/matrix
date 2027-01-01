@@ -1,5 +1,5 @@
-const HEMA = { header: "#0c0709", background: "#0c0709", bottom: "#141013" };
-const PLASMA = { header: "#f3e9dd", background: "#f3e9dd", bottom: "#fbf6ef" };
+const HEMA = { header: "#130d0e", background: "#130d0e", bottom: "#1b1314" };
+const PLASMA = { header: "#f2ebe2", background: "#f2ebe2", bottom: "#f9f4ed" };
 
 export function createThemeController({ telegram, window: win, document: doc }) {
   return {
