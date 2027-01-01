@@ -1,5 +1,7 @@
 """The command line stays quick: slow modules load only when a command needs them."""
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -8,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from matrix_alice.cli import main
 from matrix_alice.node import control
 
 SOURCE = Path(__file__).resolve().parents[1] / "src"
@@ -37,6 +40,17 @@ class StartupImportTests(unittest.TestCase):
 
     def test_the_server_image_ships_compiled_code(self):
         self.assertIn("compileall", DOCKERFILE.read_text(encoding="utf-8"))
+
+
+class LazyImportErrorTests(unittest.TestCase):
+    def test_a_missing_token_is_explained(self):
+        errors = io.StringIO()
+        with patch("matrix_alice.terminal_commands.load_settings") as settings, \
+                contextlib.redirect_stderr(errors):
+            settings.return_value.cli_token = ""
+            self.assertEqual(main(["--local", "runtime", "status"]), 1)
+        self.assertIn("MATRIX_CLI_TOKEN", errors.getvalue())
+        self.assertNotIn("http", errors.getvalue())
 
 
 @unittest.skipIf(os.name == "nt", "Windows' OpenSSH cannot share a connection")

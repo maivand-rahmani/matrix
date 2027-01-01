@@ -278,6 +278,8 @@ def _missing_token(prog: str) -> str:
 
 
 def _call(args, verb, payload):
+    import http.client  # before the try: its except clause needs the name
+
     prog = program_name()
     try:
         settings = load_settings()
@@ -285,8 +287,6 @@ def _call(args, verb, payload):
         token = settings.cli_token
         if not token:
             raise _NoToken("set MATRIX_CLI_TOKEN to the token configured on the local server")
-        import http.client
-
         status, result = request(port, token, verb, payload)
     except (OSError, http.client.HTTPException):
         status, result = 503, {"error": "could not reach the local Matrix server"}
