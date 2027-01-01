@@ -4,8 +4,11 @@ import contextlib
 import io
 import json
 import os
+import plistlib
 from pathlib import Path
 import shlex
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -107,3 +110,80 @@ class NodeConnectTests(unittest.TestCase):
             settings.return_value.cli_token = "test-owner-token"
             self.assertEqual(main(["node", "pair", "--invite", "https://matrix.example.test"]), 0)
         self.assertEqual(output.getvalue().strip(), "https://matrix.example.test#matrix-node=ABCDEFG234")
+
+
+class NodeBackgroundServiceTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+        environment = patch.dict(os.environ, {"MATRIX_NODE_DIR": directory.name, "MATRIX_CLI_LOCAL": ""})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_linux_background_service_writes_a_user_unit_and_restarts_it(self):
+        from matrix_alice.node import service
+
+        done = subprocess.CompletedProcess([], 0, "", "")
+        folder = self.directory / "node"
+        with patch.object(service.sys, "platform", "linux"), \
+                patch("pathlib.Path.home", return_value=self.directory), \
+                patch.object(service.shutil, "which", return_value="/bin/systemctl"), \
+                patch.object(service.subprocess, "run", return_value=done) as run:
+            messages = service.start(folder)
+        unit = self.directory / ".config/systemd/user/matrix-node.service"
+        text = unit.read_text(encoding="utf-8")
+        self.assertIn(f'ExecStart="{sys.executable}" -m matrix_alice node run', text)
+        self.assertIn(f"MATRIX_NODE_DIR={folder}", text)
+        calls = [call.args[0] for call in run.call_args_list]
+        self.assertIn(["systemctl", "--user", "daemon-reload"], calls)
+        self.assertIn(["systemctl", "--user", "enable", "matrix-node.service"], calls)
+        self.assertIn(["systemctl", "--user", "restart", "matrix-node.service"], calls)
+        self.assertIn("runs in the background", "\n".join(messages))
+
+    def test_macos_background_service_writes_a_launch_agent(self):
+        from matrix_alice.node import service
+
+        done = subprocess.CompletedProcess([], 0, "", "")
+        folder = self.directory / "node"
+        with patch.object(service.sys, "platform", "darwin"), \
+                patch("pathlib.Path.home", return_value=self.directory), \
+                patch.object(service.subprocess, "run", return_value=done) as run:
+            service.start(folder)
+        plist = self.directory / "Library/LaunchAgents/matrix.node.plist"
+        data = plistlib.loads(plist.read_bytes())
+        self.assertEqual(data["Label"], "matrix.node")
+        self.assertEqual(
+            data["ProgramArguments"], [sys.executable, "-m", "matrix_alice", "node", "run"],
+        )
+        self.assertEqual(data["EnvironmentVariables"]["MATRIX_NODE_DIR"], str(folder))
+        self.assertEqual(data["StandardOutPath"], str(folder / "node.log"))
+        calls = [call.args[0] for call in run.call_args_list]
+        self.assertIn(
+            ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist)], calls,
+        )
+
+    def test_node_run_background_uses_the_service_instead_of_foreground(self):
+        (self.directory / "config.json").write_text(
+            json.dumps({"server": "https://matrix.example.test", "token": "test-token"}),
+            encoding="utf-8",
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), \
+                patch("matrix_alice.node.service.start",
+                      return_value=["The node runs in the background."]) as start, \
+                patch.object(Agent, "run") as foreground:
+            self.assertEqual(main(["node", "run", "--background"]), 0)
+        start.assert_called_once_with(self.directory)
+        foreground.assert_not_called()
+        self.assertIn("runs in the background", output.getvalue())
+
+    def test_node_run_stop_stops_the_background_service(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), \
+                patch("matrix_alice.node.service.stop",
+                      return_value=["The background node service was stopped."]) as stop, \
+                patch.object(Agent, "run") as foreground:
+            self.assertEqual(main(["node", "run", "--stop"]), 0)
+        stop.assert_called_once_with()
+        foreground.assert_not_called()

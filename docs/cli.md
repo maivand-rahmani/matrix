@@ -61,7 +61,9 @@ Paste the invitation into the wizard to supply both the address and the code. If
 
 The secondary computer runs the Python worker directly without Docker. Press `Ctrl+C` to stop it. Run `matrix node connect` again to start a paired node. Use `matrix node connect --join-only` to enroll without starting the worker.
 
-For unattended pairing, use `matrix node join --server URL --code CODE`. To install a background service on Linux or macOS, use `./install.sh --node --server URL --code CODE`.
+To keep a paired node running without a terminal, run `matrix node run --background` (systemd user service on Linux, launchd agent on macOS). Stop it with `matrix node run --stop`. `matrix update` restarts the background service after pulling new code.
+
+For unattended pairing, use `matrix node join --server URL --code CODE`. To install a background service in the same step, use `./install.sh --node --server URL --code CODE`.
 
 ### Use the main Matrix from a node
 
