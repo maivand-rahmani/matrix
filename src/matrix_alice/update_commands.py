@@ -207,7 +207,7 @@ def _server_here(args, folder: Path | None = None) -> int:
     if folder is not None:
         env["MATRIX_DIR"] = str(folder)
     if not shutil.which("bash"):
-        raise ValueError("updating a server needs bash")
+        raise ValueError("updating a server needs bash; install it and run again")
     return subprocess.run(
         ["bash", str(SERVER_SCRIPT), "apply" if args.apply else "check"],
         env={**os.environ, **env}, check=False,
@@ -279,7 +279,7 @@ def _auto(args, action: str) -> int:
         return _auto_node(args, action)
     # This computer is the server.
     if not shutil.which("bash"):
-        raise ValueError("updating a server needs bash")
+        raise ValueError("updating a server needs bash; install it and run again")
     return subprocess.run(
         ["bash", str(AUTO_SCRIPT), action], env={**os.environ, **_script_env(args)}, check=False,
     ).returncode
@@ -445,7 +445,10 @@ def _local(args) -> int:
         problem = verify(repo)
         if problem:
             _git(repo, "reset", "--quiet", "--keep", result["previous"])
-            raise ValueError(f"{problem}, so the previous version was kept")
+            raise ValueError(
+                f"{problem}, so the previous version was kept; "
+                "run `matrix update` again after the next fix"
+            )
     # A running node may still hold code from before the checkout was updated.
     # Restart it (or tell the user how) even when the checkout is already current.
     active = args.apply and result["status"] in ("current", "updated", "local_ahead")
