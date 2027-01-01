@@ -1,0 +1,22 @@
+/// What the product does not do, said plainly.
+namespace widgets.limits
+
+priv fn limit(title: str, note: str, mut v: web.View<()>) {
+    v.li(class: "limit") { v =>
+        v.strong { v => v.text(title) }
+        v.span { v => v.text(note) }
+    }
+}
+
+pub fn render(mut v: web.View<()>) {
+    v.section(class: "limits wrap") { v =>
+        v.h2(class: "display") { v => v.text("Before you trust it") }
+        v.ul(class: "limits__list") { v =>
+            limit("It is not a sandbox.", "Server work runs with whatever rights you give OpenCode and your nodes.", mut v)
+            limit("Alice cannot start a conversation.", "Station speech uses an unofficial Yandex API that may stop working.", mut v)
+            limit("Mail is read-only.", "It does not send, delete or mark anything as read.", mut v)
+            limit("No Google Calendar yet.", "Calendars connect over CalDAV with an app password.", mut v)
+            limit("It is young.", "Live checks with every third-party service and two real machines are not all done.", mut v)
+        }
+    }
+}

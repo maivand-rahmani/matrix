@@ -1,0 +1,116 @@
+/// Grown pictures: capillaries, marbled flow, contour maps and dripping paint.
+namespace shared.art
+
+priv fn branch(mut s: str, mut r: Rng, x: f64, y: f64, angle: f64, len: f64, width: u64, depth: u64) {
+    if depth == 0u64 { return }
+    let x2 = x + cos(angle) * len
+    let y2 = y + sin(angle) * len
+    let mx = (x + x2) / 2.0 + r.between(-0.25, 0.25) * len
+    let my = (y + y2) / 2.0 + r.between(-0.25, 0.25) * len
+    let color = if depth > 4u64 { BONE } else { ROSE }
+    stroke(mut s, "M${num(x)} ${num(y)}Q${num(mx)} ${num(my)} ${num(x2)} ${num(y2)}", color, "${width}", "0.85")
+    let thinner = if width > 1u64 { width - 1u64 } else { 1u64 }
+    let left = angle - r.between(0.25, 0.75)
+    let right = angle + r.between(0.25, 0.75)
+    let a = len * r.between(0.7, 0.86)
+    branch(mut s, mut r, x2, y2, left, a, thinner, depth - 1u64)
+    let b = len * r.between(0.66, 0.84)
+    branch(mut s, mut r, x2, y2, right, b, thinner, depth - 1u64)
+}
+
+/// A forest of capillaries rising from below and hanging from above.
+pub fn capillaries() -> str {
+    let s = ""
+    open(mut s, BLOOD)
+    let r = Rng { state: 11u64 }
+    for i in 0..9u64 {
+        let x = 20.0 + i.to_f64() * 146.0
+        let lean = r.between(-0.4, 0.4)
+        let len = r.between(74.0, 104.0)
+        branch(mut s, mut r, x, 420.0, -1.5708 + lean, len, 7u64, 7u64)
+    }
+    for i in 0..5u64 {
+        let x = 100.0 + i.to_f64() * 260.0
+        let lean = r.between(-0.4, 0.4)
+        branch(mut s, mut r, x, -20.0, 1.5708 + lean, 58.0, 4u64, 5u64)
+    }
+    close(mut s)
+    s
+}
+
+priv fn flow_y(x: f64, base: f64) -> f64 {
+    base + sin(x / 190.0 + base / 61.0) * 52.0 + sin(x / 73.0 - base / 37.0) * 20.0
+}
+
+/// Marbled liquid: thick ribbons of colour that fold into each other.
+pub fn marble() -> str {
+    let s = ""
+    open(mut s, DEEP)
+    let colors: [str; 5] = [BLOOD, HOT, NIGHT, ROSE, BONE]
+    let widths: [str; 5] = ["26", "14", "18", "6", "2"]
+    for i in 0..34u64 {
+        let base = -80.0 + i.to_f64() * 17.0
+        let d = ""
+        move_to(mut d, -20.0, flow_y(-20.0, base))
+        for k in 1..63u64 {
+            let x = -20.0 + k.to_f64() * 20.0
+            line_to(mut d, x, flow_y(x, base))
+        }
+        stroke(mut s, d, colors[(i * 3u64) % 5u64], widths[(i * 2u64) % 5u64], "0.9")
+    }
+    close(mut s)
+    s
+}
+
+priv fn blob(cx: f64, cy: f64, radius: f64, phase: f64) -> str {
+    let d = ""
+    for k in 0..48u64 {
+        let a = k.to_f64() / 48.0 * TAU
+        let wobble = 1.0 + 0.16 * sin(a * 3.0 + phase) + 0.09 * sin(a * 5.0 - phase * 1.7)
+        let x = cx + cos(a) * radius * wobble * 1.25
+        let y = cy + sin(a) * radius * wobble
+        if k == 0u64 { move_to(mut d, x, y) } else { line_to(mut d, x, y) }
+    }
+    d.push("Z")
+    d
+}
+
+/// A topographic map of three living hills.
+pub fn contours() -> str {
+    let s = ""
+    open(mut s, DEEP)
+    let cx: [f64; 4] = [140.0, 520.0, 860.0, 1150.0]
+    let cy: [f64; 4] = [300.0, 110.0, 300.0, 70.0]
+    for c in 0..4u64 {
+        for i in 1..16u64 {
+            let radius = i.to_f64() * 16.0
+            let color = if i % 4u64 == 0u64 { BONE } else if i % 2u64 == 0u64 { ROSE } else { HOT }
+            let width = if i % 4u64 == 0u64 { "3" } else { "2" }
+            stroke(mut s, blob(cx[c], cy[c], radius, c.to_f64() * 2.0 + i.to_f64() * 0.22), color, width, "0.72")
+        }
+    }
+    close(mut s)
+    s
+}
+
+/// Curtains of paint, each ending in a heavy drop.
+pub fn curtain() -> str {
+    let s = ""
+    open(mut s, NIGHT)
+    let r = Rng { state: 29u64 }
+    let colors: [str; 3] = [BLOOD, HOT, ROSE]
+    for layer in 0..3u64 {
+        let x = -20.0 + layer.to_f64() * 11.0
+        loop (at: f64 = x) {
+            if at > 1210.0 { break }
+            let w = r.between(14.0, 40.0)
+            let h = r.between(40.0, 360.0 - layer.to_f64() * 85.0)
+            let d = "M${num(at)} 0V${num(h)}a${num(w / 2.0)} ${num(w / 2.0)} 0 0 0 ${num(w)} 0V0Z"
+            fill(mut s, d, colors[layer], "0.96")
+            stroke(mut s, "M${num(at + w * 0.28)} 0V${num(h)}", BONE, "3", "0.35")
+            continue(at + w + r.between(4.0, 30.0))
+        }
+    }
+    close(mut s)
+    s
+}

@@ -1,0 +1,61 @@
+/// The closed set of pictures the site hangs inside its letters.
+namespace shared.art
+
+@derive(Copy, Eq, Show)
+pub enum Art {
+    Capillaries
+    Marble
+    Contours
+    Curtain
+    Ridges
+    Ripples
+    Guilloche
+    Valve
+    Strata
+    Weave
+    Helix
+    Scales
+}
+
+pub const COUNT: u64 = 12u64
+
+pub fn nth(i: u64) -> Art {
+    let all: [Art; 12] = [.Capillaries, .Marble, .Contours, .Curtain, .Ridges, .Ripples, .Guilloche, .Valve, .Strata, .Weave, .Helix, .Scales]
+    all[i % COUNT]
+}
+
+pub fn name(a: Art) -> str {
+    match a {
+        .Capillaries => "capillaries",
+        .Marble => "marble",
+        .Contours => "contours",
+        .Curtain => "curtain",
+        .Ridges => "ridges",
+        .Ripples => "ripples",
+        .Guilloche => "guilloche",
+        .Valve => "valve",
+        .Strata => "strata",
+        .Weave => "weave",
+        .Helix => "helix",
+        .Scales => "scales",
+    }
+}
+
+pub fn url(a: Art) -> str { "/art/${name(a)}.svg" }
+
+pub fn render(a: Art) -> str {
+    match a {
+        .Capillaries => capillaries(),
+        .Marble => marble(),
+        .Contours => contours(),
+        .Curtain => curtain(),
+        .Ridges => ridges(),
+        .Ripples => ripples(),
+        .Guilloche => guilloche(),
+        .Valve => valve(),
+        .Strata => strata(),
+        .Weave => weave(),
+        .Helix => helix(),
+        .Scales => scales(),
+    }
+}

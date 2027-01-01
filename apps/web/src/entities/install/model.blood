@@ -79,7 +79,7 @@ pub struct Wiring {
 
 pub fn wiring() -> Vec<Wiring> {
     let out: Vec<Wiring> = []
-    out.push(Wiring { name: "Telegram", what: "Two-way chat, widgets, voice, files, alerts and the full control deck.", keys: "TELEGRAM_BOT_TOKEN · TELEGRAM_BRIDGE_ENABLED · TELEGRAM_OWNER_USER_IDS" })
+    out.push(Wiring { name: "Telegram", what: "Two-way chat, the Mini App, voice, files and alerts.", keys: "TELEGRAM_BOT_TOKEN · TELEGRAM_BRIDGE_ENABLED · TELEGRAM_OWNER_USER_IDS" })
     out.push(Wiring { name: "Yandex Alice", what: "Voice skill on Station plus direct Quasar text and speech output.", keys: "WEBHOOK_SKILL_ID · YANDEX_X_TOKEN · YANDEX_STATION_DEVICE_ID" })
     out.push(Wiring { name: "OpenCode tasks", what: "Let the agent write code and run long jobs on the host or another machine.", keys: "OPENCODE_BASE_URL · OPENCODE_PASSWORD · OPENCODE_DIR" })
     out.push(Wiring { name: "Read-only mail", what: "List and read unread letters; never marks read, sends or deletes.", keys: "MAIL_IMAP_HOST · MAIL_USER · MAIL_PASSWORD" })
@@ -122,6 +122,6 @@ pub fn faqs() -> Vec<Faq> {
     out.push(Faq { q: "Where do secrets live?", a: "In .env (mode 0600) or secrets.json beside the database on the server. They are never requested through chat, printed in logs or included in exports." })
     out.push(Faq { q: "Can I skip install.sh?", a: "Yes. Run PYTHONPATH=src python3 -m matrix_alice init, fill .env and data/workspace/*.md, then docker compose up -d --build and docker compose exec app python3 -m matrix_alice doctor. The installer is just the guided path." })
     out.push(Faq { q: "Can I use a local model?", a: "Yes. Ollama, LM Studio and any OpenAI-compatible endpoint can be a provider; assign it to one role or all of them." })
-    out.push(Faq { q: "When does Matrix itself run on Blood?", a: "Near future. The site you are reading is already written in Blood; the agent core is the next transplant. Python remains the supported runtime until then." })
+    out.push(Faq { q: "When does Matrix itself run on Blood?", a: "It is planned, without a date. Python remains the supported runtime until then." })
     out
 }

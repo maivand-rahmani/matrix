@@ -6,7 +6,7 @@
 # By default this script keeps that artifact and lets Vercel deploy it.
 #
 # To recompile Blood during a Vercel build (for example on a custom build image
-# with Blood 0.0.30 and wasm-ld), set MATRIX_SITE_REBUILD=1. The compiler must
+# with Blood 0.0.30), set MATRIX_SITE_REBUILD=1. The compiler must
 # be on PATH or at ~/.blood/bin/blood.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ fi
 
 if ! command -v blood >/dev/null 2>&1 && [ ! -x "$HOME/.blood/bin/blood" ]; then
   echo "matrix site: cannot rebuild: Blood compiler not found." >&2
-  echo "  Either commit apps/web/dist or use a Vercel build environment with Blood 0.0.30 and wasm-ld." >&2
+  echo "  Either commit apps/web/dist or use a Vercel build environment with Blood 0.0.30." >&2
   exit 1
 fi
 

@@ -1,44 +1,14 @@
-/// Home closing call to action: one command and the short version of what it needs.
+/// Closing call: the one-paste install.
 namespace widgets.install_cta
 
 pub fn render(mut v: web.View<()>) {
-    let facts: [(str, str, str); 3] = [
-        ("01", "Linux + Docker", "A server with Docker Compose and git. The installer never installs them behind your back."),
-        ("02", "One model key", "OpenCode Go by default. Add Anthropic, OpenAI, OpenRouter, Ollama or any compatible endpoint later."),
-        ("03", "Optional extras", "A Telegram bot, Alice + Station, nodes, mail, calendar and GitHub events can join whenever you want."),
-    ]
-    v.section(class: "band install-cta") { v =>
-        v.div(class: "wrap") { v =>
-            shared.ui.kit.section_head_split(
-                shared.ui.kit.SectionHead {
-                    kicker: "INSTALLATION",
-                    title: "One paste,",
-                    accent: "then it has a pulse.",
-                    lead: "Matrix runs from a single SQLite file in a hardened container on your server. The guided installer checks Docker, asks a few questions, starts the stack and runs doctor.",
-                },
-                mut v,
-            )
-            v.div(class: "install-cta__grid") { v =>
-                v.div(class: "install-cta__cmd") { v =>
-                    shared.ui.kit.cmd_block("ON YOUR LINUX SERVER", entities.install.INSTALL_CMD, mut v)
-                    v.p(class: "install-cta__hint") { v =>
-                        v.text("No server handy? The full protocol covers manual setup, non-interactive install, second computers and an AI-agent prompt.")
-                    }
-                    v.div(class: "install-cta__actions") { v =>
-                        shared.ui.kit.primary_link("/install/", "Read the full install protocol", mut v)
-                    }
-                }
-                v.div(class: "install-cta__facts") { v =>
-                    for i in 0..3u64 {
-                        v.div(class: "ifact") { v =>
-                            v.span(class: "ifact__num") { v => v.text(facts[i].0) }
-                            v.div { v =>
-                                v.h3(class: "ifact__title") { v => v.text(facts[i].1) }
-                                v.p(class: "ifact__note") { v => v.text(facts[i].2) }
-                            }
-                        }
-                    }
-                }
+    v.section(class: "cta wrap") { v =>
+        v.div(class: "cta__vessel") { v =>
+            v.p(class: "eyebrow") { v => v.text("Install") }
+            v.h2(class: "display") { v => v.text("Give it a home.") }
+            shared.ui.kit.cmd_block("SERVER / LINUX + DOCKER", entities.install.INSTALL_CMD, mut v)
+            v.div(class: "actions") { v =>
+                shared.ui.kit.arrow_link("/install/", "Full install guide", mut v)
             }
         }
     }

@@ -1,0 +1,39 @@
+/// An SVG document under construction, drawn on a fixed 1200 x 400 sheet.
+/// Art files are loaded as images, so they use presentation attributes only.
+namespace shared.art
+
+pub const WIDTH: f64 = 1200.0
+pub const HEIGHT: f64 = 400.0
+
+pub const NIGHT: str = "#3a0b15"
+pub const DEEP: str = "#5b101f"
+pub const BLOOD: str = "#8f2333"
+pub const HOT: str = "#c0394b"
+pub const ROSE: str = "#d9808a"
+pub const BONE: str = "#efdccd"
+
+/// Integer coordinates keep the files small.
+pub fn num(x: f64) -> str { "${x.to_i64()}" }
+
+pub fn open(mut s: str, ground: str) {
+    s.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1200 400\" preserveAspectRatio=\"xMidYMid slice\">")
+    s.push("<rect width=\"1200\" height=\"400\" fill=\"${ground}\"/>")
+}
+
+pub fn close(mut s: str) { s.push("</svg>") }
+
+pub fn stroke(mut s: str, d: str, color: str, width: str, opacity: str) {
+    s.push("<path d=\"${d}\" fill=\"none\" stroke=\"${color}\" stroke-width=\"${width}\" stroke-opacity=\"${opacity}\" stroke-linecap=\"round\"/>")
+}
+
+pub fn fill(mut s: str, d: str, color: str, opacity: str) {
+    s.push("<path d=\"${d}\" fill=\"${color}\" fill-opacity=\"${opacity}\"/>")
+}
+
+pub fn circle(mut s: str, x: f64, y: f64, r: f64, color: str, width: str, opacity: str) {
+    s.push("<circle cx=\"${num(x)}\" cy=\"${num(y)}\" r=\"${num(r)}\" fill=\"none\" stroke=\"${color}\" stroke-width=\"${width}\" stroke-opacity=\"${opacity}\"/>")
+}
+
+pub fn move_to(mut d: str, x: f64, y: f64) { d.push("M${num(x)} ${num(y)}") }
+
+pub fn line_to(mut d: str, x: f64, y: f64) { d.push("L${num(x)} ${num(y)}") }

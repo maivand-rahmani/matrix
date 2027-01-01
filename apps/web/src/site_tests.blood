@@ -29,19 +29,20 @@ test "release model keeps the Blood rewrite planned and history shipped" {
     assert !next.summary.is_empty()
 
     let shipped = entities.release.shipped()
-    assert shipped.len() == 4u64
+    assert shipped.len() == 5u64
     for i in 0..shipped.len() {
         assert shipped[i].status is .Shipped
         assert !shipped[i].code.is_empty()
         assert !shipped[i].title.is_empty()
         assert shipped[i].items.len() > 0u64
     }
-    assert shipped[0u64].code == "0.2.1"
+    assert shipped[0u64].code == "0.2.4"
     assert shipped[0u64].code == shared.config.SITE_VERSION
     assert shipped[0u64].code == shared.config.MATRIX_VERSION
-    assert shipped[1u64].code == "0.2.0"
-    assert shipped[2u64].code == "63c0bdc"
-    assert shipped[3u64].code == "1.0.0"
+    assert shipped[1u64].code == "0.2.1"
+    assert shipped[2u64].code == "0.2.0"
+    assert shipped[3u64].code == "63c0bdc"
+    assert shipped[4u64].code == "1.0.0"
 }
 
 test "install model covers the whole protocol" {

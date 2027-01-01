@@ -1,32 +1,25 @@
-/// Shared inner-page masthead used by the anatomy, changelog and install pages.
+/// Page title: one huge vessel word, then the lead.
 namespace widgets.page_masthead
 
 pub struct Masthead {
-    pub index: str
-    pub kicker: str
+    pub word: str
+    pub natural: u64
+    pub art: shared.art.Art
     pub title: str
-    pub accent: str
     pub lead: str
     pub meta: str
 }
 
 pub fn render(m: Masthead, mut v: web.View<()>) {
-    v.header(class: "masthead") { v =>
-        v.attr("id", "top")
-        v.div(class: "wrap masthead__inner") { v =>
-            v.div(class: "masthead__top") { v =>
-                v.span(class: "masthead__index") { v => v.text(m.index) }
-                v.span(class: "masthead__kicker") { v => v.text(m.kicker) }
-            }
-            v.h1(class: "masthead__title") { v =>
-                v.text(m.title)
-                v.text(" ")
-                v.em(class: "masthead__accent") { v => v.text(m.accent) }
-            }
-            v.div(class: "masthead__foot") { v =>
-                v.p(class: "masthead__lead") { v => v.text(m.lead) }
-                v.p(class: "masthead__meta") { v => v.text(m.meta) }
-            }
+    v.section(class: "mast wrap") { v =>
+        v.div(class: "mast__word", decorative: true) { v =>
+            shared.ui.vessel.render(
+                shared.ui.vessel.Word { id: "mast", text: m.word.clone(), natural: m.natural, art: m.art, modifier: "vw--live" },
+                mut v,
+            )
         }
+        v.h1(class: "display") { v => v.text(m.title) }
+        v.p(class: "lead") { v => v.text(m.lead) }
+        v.p(class: "eyebrow mast__meta") { v => v.text(m.meta) }
     }
 }

@@ -1,0 +1,23 @@
+/// Where the owner reaches the agent.
+namespace widgets.reach
+
+priv fn place(name: str, note: str, mut v: web.View<()>) {
+    v.div(class: "place") { v =>
+        v.h3(class: "place__name") { v => v.text(name) }
+        v.p(class: "place__note") { v => v.text(note) }
+    }
+}
+
+pub fn render(mut v: web.View<()>) {
+    v.section(class: "reach wrap") { v =>
+        v.h2(class: "display") { v => v.text("Where you reach it") }
+        v.div(class: "reach__grid") { v =>
+            place("Telegram", "Chat, files, buttons and alerts. Only you and people you allow. Voice messages need a speech provider you choose.", mut v)
+            place("Mini App", "A control panel inside Telegram: today, work, agents, system and settings.", mut v)
+            place("Yandex Alice", "Ask out loud on the Station or your phone. Russian voice commands.", mut v)
+            place("Terminal", "The matrix command for setup, models, goals and diagnostics.", mut v)
+            place("Your other computers", "Pair a laptop or a second server as a node and grant exactly the folders and rights you want.", mut v)
+            place("Your choice of model", "OpenCode Go by default. Ollama, LM Studio or any OpenAI-compatible endpoint can take over a role.", mut v)
+        }
+    }
+}

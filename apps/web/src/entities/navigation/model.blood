@@ -9,7 +9,7 @@ pub struct NavLink {
 
 pub fn primary() -> Vec<NavLink> {
     let out: Vec<NavLink> = []
-    out.push(NavLink { key: "features", label: "Anatomy", href: "/features/" })
+    out.push(NavLink { key: "features", label: "Features", href: "/features/" })
     out.push(NavLink { key: "changelog", label: "Changelog", href: "/changelog/" })
     out.push(NavLink { key: "install", label: "Install", href: "/install/" })
     out
