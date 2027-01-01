@@ -1,0 +1,358 @@
+/// Eight horror scenes. Each keeps one hue family so a word still reads as one shape.
+namespace shared.art
+
+priv fn oval(mut s: str, x: f64, y: f64, rx: f64, ry: f64, paint: str) {
+    s.push("<ellipse cx=\"${num(x)}\" cy=\"${num(y)}\" rx=\"${num(rx)}\" ry=\"${num(ry)}\" fill=\"${paint}\"/>")
+}
+
+priv fn shape(mut s: str, d: str, paint: str) {
+    s.push("<path d=\"${d}\" fill=\"${paint}\"/>")
+}
+
+priv fn line(mut s: str, d: str, color: str, width: f64) {
+    s.push("<path d=\"${d}\" fill=\"none\" stroke=\"${color}\" stroke-width=\"${num(width)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>")
+}
+
+/// A rounded limb: shadow side, body and a highlight running along it.
+priv fn limb(mut s: str, d: str, width: f64, dark: str, body: str, light: str) {
+    line(mut s, d, dark, width)
+    line(mut s, d, body, width * 0.64)
+    line(mut s, d, light, width * 0.2)
+}
+
+priv fn eyeball(mut s: str, mut r: Rng, x: f64, y: f64, size: f64, iris: u64) {
+    oval(mut s, x + size * 0.18, y + size * 0.26, size * 1.04, size, "#000000\" fill-opacity=\".42")
+    ball(mut s, x, y, size, 0u64)
+    for _v in 0..6u64 {
+        let a = r.between(0.0, TAU)
+        let mx = x + cos(a + 0.25) * size * 0.72
+        let my = y + sin(a + 0.25) * size * 0.72
+        line(mut s, "M${num(x + cos(a) * size * 0.97)} ${num(y + sin(a) * size * 0.97)}Q${num(mx)} ${num(my)} ${num(x + cos(a - 0.15) * size * 0.46)} ${num(y + sin(a - 0.15) * size * 0.46)}", "#c9122f", 2.0)
+    }
+    let ix = x + r.between(-0.22, 0.22) * size
+    let iy = y + r.between(-0.18, 0.18) * size
+    ball(mut s, ix, iy, size * 0.48, iris)
+    oval(mut s, ix, iy, size * 0.13, size * 0.25, "#08020a")
+    oval(mut s, ix - size * 0.18, iy - size * 0.2, size * 0.12, size * 0.09, "#ffffff")
+}
+
+/// A heap of staring eyeballs.
+pub fn eyes() -> str {
+    let s = ""
+    let glazes: [Glaze; 5] = [
+        Glaze { light: "#ffffff", body: "#f3e4dc", dark: "#8a4a55" },
+        Glaze { light: "#e9ff9c", body: "#7ccf1e", dark: "#1c4a05" },
+        Glaze { light: "#bdf6ff", body: "#17a9e0", dark: "#063a6b" },
+        Glaze { light: "#ffe08a", body: "#f07a0c", dark: "#6d1c00" },
+        Glaze { light: "#ffb0d8", body: "#c21a8a", dark: "#4a0540" },
+    ]
+    open(mut s, "#8e0f2c", "#3a0316", glazes)
+    let r = Rng { state: 7u64 }
+    for i in 0..54u64 {
+        let x = (i % 18u64).to_f64() * 70.0 + ((i / 18u64) % 2u64).to_f64() * 35.0 + r.between(-14.0, 14.0)
+        let y = (i / 18u64).to_f64() * 140.0 + 56.0 + r.between(-24.0, 24.0)
+        let size = r.between(40.0, 70.0)
+        eyeball(mut s, mut r, x, y, size, 1u64 + i * 7u64 % 4u64)
+    }
+    close(mut s)
+    s
+}
+
+priv fn skull(mut s: str, x: f64, y: f64, k: f64, turn: f64, glaze: u64, glow: str) {
+    s.push("<g transform=\"translate(${num(x)} ${num(y)}) rotate(${num(turn)})\">")
+    let g = "url(#g${glaze})"
+    oval(mut s, 8.0 * k, 12.0 * k, 54.0 * k, 60.0 * k, "#000000\" fill-opacity=\".4")
+    shape(mut s, "M${num(-30.0 * k)} ${num(20.0 * k)}L${num(-26.0 * k)} ${num(58.0 * k)}Q0 ${num(70.0 * k)} ${num(26.0 * k)} ${num(58.0 * k)}L${num(30.0 * k)} ${num(20.0 * k)}Z", g)
+    oval(mut s, 0.0, -6.0 * k, 50.0 * k, 46.0 * k, g)
+    for side in 0..2u64 {
+        let ex = if side == 0u64 { -20.0 * k } else { 20.0 * k }
+        oval(mut s, ex, 4.0 * k, 16.0 * k, 17.0 * k, "#14040c")
+        oval(mut s, ex, 7.0 * k, 5.0 * k, 5.0 * k, glow)
+    }
+    shape(mut s, "M0 ${num(20.0 * k)}L${num(-8.0 * k)} ${num(35.0 * k)}L0 ${num(31.0 * k)}L${num(8.0 * k)} ${num(35.0 * k)}Z", "#14040c")
+    line(mut s, "M${num(-22.0 * k)} ${num(48.0 * k)}H${num(22.0 * k)}", "#14040c", 3.0 * k)
+    for t in 0..5u64 {
+        let tx = (t.to_f64() - 2.0) * 10.0 * k
+        line(mut s, "M${num(tx)} ${num(40.0 * k)}V${num(58.0 * k)}", "#14040c", 2.0 * k)
+    }
+    line(mut s, "M${num(-6.0 * k)} ${num(-50.0 * k)}L${num(4.0 * k)} ${num(-34.0 * k)}L${num(-4.0 * k)} ${num(-24.0 * k)}", "#5a2a33", 2.0 * k)
+    s.push("</g>")
+}
+
+/// A wall of skulls with lights still burning in the sockets.
+pub fn skulls() -> str {
+    let s = ""
+    let glazes: [Glaze; 3] = [
+        Glaze { light: "#ffffff", body: "#f1dcb4", dark: "#8a5a34" },
+        Glaze { light: "#f2fffb", body: "#a9e4d2", dark: "#2c6a66" },
+        Glaze { light: "#fff4fb", body: "#dcb6ee", dark: "#5c3284" },
+    ]
+    open(mut s, "#3b1769", "#14062c", glazes)
+    let r = Rng { state: 13u64 }
+    let glows: [str; 3] = ["#ff3b30", "#5dff7a", "#ffd21f"]
+    for row in 0..4u64 {
+        for i in 0..15u64 {
+            let x = i.to_f64() * 88.0 + (row % 2u64).to_f64() * 44.0 + r.between(-12.0, 12.0)
+            let y = row.to_f64() * 112.0 + 22.0 + r.between(-10.0, 10.0)
+            skull(mut s, x, y, r.between(0.8, 1.05), r.between(-22.0, 22.0), (i + row) % 3u64, glows[(i * 2u64 + row) % 3u64])
+        }
+    }
+    close(mut s)
+    s
+}
+
+priv fn fang(mut s: str, x: f64, root: f64, tip: f64, w: f64) {
+    let mid = (root + tip) / 2.0
+    let lean = w * 0.22
+    shape(mut s, "M${num(x - w)} ${num(root)}Q${num(x - w * 0.7)} ${num(mid)} ${num(x + lean)} ${num(tip)}Q${num(x + w * 0.9)} ${num(mid)} ${num(x + w)} ${num(root)}Z", "url(#ivory)")
+    line(mut s, "M${num(x - w * 0.45)} ${num(root)}Q${num(x - w * 0.3)} ${num(mid)} ${num(x + lean * 0.5)} ${num(root + (tip - root) * 0.74)}", "#ffffff", w * 0.16)
+}
+
+/// Rows of jaws: wet gums and long fangs.
+pub fn fangs() -> str {
+    let s = ""
+    let glazes: [Glaze; 1] = [Glaze { light: "#ff9aa2", body: "#d51c45", dark: "#64041f" }]
+    open(mut s, "#5a0424", "#1d000c", glazes)
+    s.push("<defs><linearGradient id=\"ivory\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"0\"><stop offset=\"0\" stop-color=\"#fffdf2\"/><stop offset=\".55\" stop-color=\"#f5d9a0\"/><stop offset=\"1\" stop-color=\"#9a5a2c\"/></linearGradient></defs>")
+    let r = Rng { state: 19u64 }
+    let jaws: [f64; 3] = [8.0, 200.0, 392.0]
+    for j in 0..3u64 {
+        let y = jaws[j]
+        for i in 0..27u64 {
+            let x = i.to_f64() * 47.0 + (j % 2u64).to_f64() * 20.0 + r.between(-6.0, 6.0)
+            let long = if i % 4u64 == 1u64 { r.between(92.0, 118.0) } else { r.between(44.0, 78.0) }
+            fang(mut s, x, y, y + long, r.between(18.0, 26.0))
+            fang(mut s, x + 23.0, y, y - long * 0.9, r.between(16.0, 23.0))
+        }
+        for i in 0..34u64 {
+            ball(mut s, i.to_f64() * 37.0, y + r.between(-5.0, 5.0), r.between(24.0, 30.0), 0u64)
+        }
+    }
+    close(mut s)
+    s
+}
+
+priv fn hand(mut s: str, mut r: Rng, x: f64, y: f64, k: f64, lean: f64, dark: str, body: str, light: str) {
+    let px = x + lean
+    let py = y - 96.0 * k
+    limb(mut s, "M${num(x)} ${num(y + 70.0)}Q${num(x - lean * 0.3)} ${num(y - 34.0 * k)} ${num(px)} ${num(py)}", 46.0 * k, dark, body, light)
+    let reach: [f64; 5] = [58.0, 86.0, 96.0, 82.0, 54.0]
+    let angle: [f64; 5] = [-2.9, -2.08, -1.6, -1.14, -0.62]
+    for f in 0..5u64 {
+        let a = angle[f] + r.between(-0.14, 0.14)
+        let len = reach[f] * k
+        let kx = px + cos(a) * len * 0.62
+        let ky = py + sin(a) * len * 0.62
+        let bend = a + r.between(-0.5, 0.5)
+        let tx = kx + cos(bend) * len * 0.5
+        let ty = ky + sin(bend) * len * 0.5
+        limb(mut s, "M${num(px)} ${num(py)}L${num(kx)} ${num(ky)}L${num(tx)} ${num(ty)}", 19.0 * k, dark, body, light)
+        ball(mut s, kx, ky, 10.0 * k, 0u64)
+        line(mut s, "M${num(tx)} ${num(ty)}l${num(cos(bend) * 18.0 * k)} ${num(sin(bend) * 18.0 * k)}", "#f4e6c0", 5.0 * k)
+    }
+    oval(mut s, px, py + 4.0, 30.0 * k, 28.0 * k, body)
+}
+
+/// Dead hands clawing up into a sick sunset.
+pub fn hands() -> str {
+    let s = ""
+    let glazes: [Glaze; 2] = [
+        Glaze { light: "#e6ffd0", body: "#86b86a", dark: "#2c4a2c" },
+        Glaze { light: "#fffbe0", body: "#ffd45e", dark: "#c25a10" },
+    ]
+    open(mut s, "#ff8a1f", "#6d1257", glazes)
+    ball(mut s, 300.0, 90.0, 86.0, 1u64)
+    ball(mut s, 960.0, 120.0, 60.0, 1u64)
+    let r = Rng { state: 31u64 }
+    for i in 0..12u64 {
+        let x = i.to_f64() * 112.0 + r.between(-20.0, 20.0)
+        let y = 250.0 + r.between(-40.0, 20.0)
+        let k = r.between(0.72, 0.95)
+        let lean = r.between(-26.0, 26.0)
+        hand(mut s, mut r, x, y, k, lean, "#2a1240", "#5b2f77", "#a77ac4")
+    }
+    for i in 0..11u64 {
+        let x = i.to_f64() * 120.0 + 50.0 + r.between(-20.0, 20.0)
+        let y = 390.0 + r.between(-20.0, 30.0)
+        let k = r.between(1.0, 1.35)
+        let lean = r.between(-34.0, 34.0)
+        hand(mut s, mut r, x, y, k, lean, "#0f3326", "#4f8f5a", "#c4e8a0")
+    }
+    close(mut s)
+    s
+}
+
+priv fn spider(mut s: str, x: f64, y: f64, k: f64, glaze: u64) {
+    line(mut s, "M${num(x)} -10V${num(y)}", "#f1ffe0", 2.0)
+    for side in 0..2u64 {
+        let w = if side == 0u64 { -1.0 } else { 1.0 }
+        for leg in 0..4u64 {
+            let spread = leg.to_f64()
+            let kx = x + w * (52.0 + spread * 5.0) * k
+            let ky = y + (-58.0 + spread * 34.0) * k
+            let fx = x + w * (86.0 - spread * 3.0) * k
+            let fy = y + (-26.0 + spread * 38.0) * k
+            limb(mut s, "M${num(x + w * 14.0 * k)} ${num(y + (spread * 8.0 - 12.0) * k)}Q${num(kx)} ${num(ky)} ${num(fx)} ${num(fy)}", 11.0 * k, "#0a0210", "#2b0f35", "#b476d0")
+        }
+    }
+    ball(mut s, x, y + 26.0 * k, 34.0 * k, glaze)
+    ball(mut s, x, y - 14.0 * k, 22.0 * k, glaze)
+    shape(mut s, "M${num(x)} ${num(y + 14.0 * k)}l${num(9.0 * k)} ${num(12.0 * k)}l${num(-9.0 * k)} ${num(12.0 * k)}l${num(-9.0 * k)} ${num(-12.0 * k)}Z", "#ff2b2b")
+    for e in 0..4u64 {
+        oval(mut s, x + (e.to_f64() - 1.5) * 9.0 * k, y - 22.0 * k, 3.5 * k, 3.5 * k, "#ffef6a")
+    }
+}
+
+/// Spiders hanging among their webs.
+pub fn spiders() -> str {
+    let s = ""
+    let glazes: [Glaze; 2] = [
+        Glaze { light: "#e2a8ff", body: "#4a1466", dark: "#0d0214" },
+        Glaze { light: "#ffb3a6", body: "#8f1020", dark: "#1c0006" },
+    ]
+    open(mut s, "#6fae12", "#123d1d", glazes)
+    let webs: [f64; 4] = [90.0, 420.0, 760.0, 1090.0]
+    for w in 0..4u64 {
+        let cx = webs[w]
+        let cy = if w % 2u64 == 0u64 { 90.0 } else { 300.0 }
+        for i in 0..14u64 {
+            let a = i.to_f64() / 14.0 * TAU
+            line(mut s, "M${num(cx)} ${num(cy)}l${num(cos(a) * 230.0)} ${num(sin(a) * 230.0)}", "#eaffc4", 2.0)
+        }
+        for ring in 1..7u64 {
+            let d = ""
+            let size = ring.to_f64() * 33.0
+            d.push("M${num(cx + size)} ${num(cy)}")
+            for i in 1..15u64 {
+                let a = i.to_f64() / 14.0 * TAU
+                let mid = a - TAU / 28.0
+                d.push("Q${num(cx + cos(mid) * size * 0.84)} ${num(cy + sin(mid) * size * 0.84)} ${num(cx + cos(a) * size)} ${num(cy + sin(a) * size)}")
+            }
+            line(mut s, d, "#eaffc4", 2.0)
+        }
+    }
+    let r = Rng { state: 37u64 }
+    for i in 0..13u64 {
+        let x = i.to_f64() * 100.0 + r.between(-20.0, 20.0)
+        let y = if i % 2u64 == 0u64 { r.between(90.0, 170.0) } else { r.between(240.0, 320.0) }
+        spider(mut s, x, y, r.between(0.72, 1.1), if i % 3u64 == 0u64 { 1u64 } else { 0u64 })
+    }
+    close(mut s)
+    s
+}
+
+priv fn link(mut beads: Vec<Bead>, cx: f64, cy: f64, slant: f64, edge_on: bool, glaze: u64) {
+    let steps: u64 = 52u64
+    for k in 0..steps {
+        let a = k.to_f64() / steps.to_f64() * TAU
+        let along = cos(a) * 52.0
+        let across = sin(a) * (if edge_on { 5.0 } else { 30.0 })
+        let z = sin(a) * (if edge_on { 30.0 } else { 5.0 })
+        beads.push(Bead {
+            x: cx + along * cos(slant) - across * sin(slant),
+            y: cy + along * sin(slant) + across * cos(slant),
+            z, r: 11.0, glaze,
+        })
+    }
+}
+
+/// Heavy chains slung across a furnace glow.
+pub fn chains() -> str {
+    let s = ""
+    let glazes: [Glaze; 3] = [
+        Glaze { light: "#f4fbff", body: "#8aa0b8", dark: "#1d2738" },
+        Glaze { light: "#ffd9a0", body: "#b4581c", dark: "#3a1203" },
+        Glaze { light: "#fff6c4", body: "#e3ac22", dark: "#5c3600" },
+    ]
+    open(mut s, "#d3341c", "#3b0905", glazes)
+    let beads: Vec<Bead> = []
+    for row in 0..4u64 {
+        let base = 46.0 + row.to_f64() * 103.0
+        let phase = row.to_f64() * 1.9
+        for i in 0..18u64 {
+            let x = i.to_f64() * 74.0 - 20.0
+            let y = base + sin(x / 210.0 + phase) * 44.0
+            let slant = cos(x / 210.0 + phase) * 0.2
+            link(mut beads, x, y, slant, i % 2u64 == 1u64, row % 3u64)
+        }
+    }
+    paint(mut s, beads)
+    close(mut s)
+    s
+}
+
+/// Tentacles rising from the deep, suckers and all.
+pub fn tentacles() -> str {
+    let s = ""
+    let glazes: [Glaze; 4] = [
+        Glaze { light: "#f0b8ff", body: "#8b2fc9", dark: "#24064a" },
+        Glaze { light: "#9dffe4", body: "#0f9f8c", dark: "#023a3d" },
+        Glaze { light: "#ffc2d4", body: "#e0356f", dark: "#5c062c" },
+        Glaze { light: "#fff3ea", body: "#ffb9a4", dark: "#a84a58" },
+    ]
+    open(mut s, "#0a5c63", "#04121f", glazes)
+    let r = Rng { state: 43u64 }
+    let beads: Vec<Bead> = []
+    for i in 0..22u64 {
+        let from_below = i % 3u64 != 0u64
+        let x = i.to_f64() * 58.0 - 20.0 + r.between(-20.0, 20.0)
+        let reach = r.between(260.0, 390.0)
+        let phase = r.between(0.0, TAU)
+        let depth = r.between(-90.0, 90.0)
+        for k in 0..70u64 {
+            let t = k.to_f64() / 69.0
+            let sway = sin(t * 7.0 + phase) * 78.0 * t
+            let y = if from_below { 440.0 - reach * t } else { reach * t - 40.0 }
+            let size = 34.0 * (1.0 - t) + 6.0
+            beads.push(Bead { x: x + sway, y, z: depth, r: size, glaze: i % 3u64 })
+            if k % 5u64 == 2u64 && k < 60u64 {
+                beads.push(Bead { x: x + sway + size * 0.45, y, z: depth + size * 0.8, r: size * 0.34, glaze: 3u64 })
+            }
+        }
+    }
+    paint(mut s, beads)
+    close(mut s)
+    s
+}
+
+priv fn pumpkin(mut s: str, x: f64, y: f64, k: f64, glaze: u64) {
+    oval(mut s, x, y + 50.0 * k, 66.0 * k, 16.0 * k, "#000000\" fill-opacity=\".4")
+    line(mut s, "M${num(x)} ${num(y - 46.0 * k)}q${num(2.0 * k)} ${num(-24.0 * k)} ${num(20.0 * k)} ${num(-30.0 * k)}", "#3f7d2a", 13.0 * k)
+    let lobes: [f64; 5] = [-38.0, 38.0, -20.0, 20.0, 0.0]
+    for i in 0..5u64 {
+        oval(mut s, x + lobes[i] * k, y, 30.0 * k, 52.0 * k, "url(#g${glaze})")
+    }
+    for side in 0..2u64 {
+        let w = if side == 0u64 { -1.0 } else { 1.0 }
+        shape(mut s, "M${num(x + w * 8.0 * k)} ${num(y - 4.0 * k)}L${num(x + w * 36.0 * k)} ${num(y - 24.0 * k)}L${num(x + w * 34.0 * k)} ${num(y + 2.0 * k)}Z", "#ffef5a")
+    }
+    let d = "M${num(x - 40.0 * k)} ${num(y + 14.0 * k)}"
+    for t in 1..9u64 {
+        let tx = x + (t.to_f64() * 10.0 - 40.0) * k
+        let ty = y + (if t % 2u64 == 1u64 { 24.0 } else { 16.0 }) * k
+        d.push("L${num(tx)} ${num(ty)}")
+    }
+    d.push("Q${num(x)} ${num(y + 52.0 * k)} ${num(x - 40.0 * k)} ${num(y + 14.0 * k)}Z")
+    shape(mut s, d, "#ffef5a")
+}
+
+/// A patch of grinning lanterns.
+pub fn pumpkins() -> str {
+    let s = ""
+    let glazes: [Glaze; 3] = [
+        Glaze { light: "#ffd48a", body: "#f4760b", dark: "#7c2500" },
+        Glaze { light: "#ffc0a0", body: "#e23b1c", dark: "#620a04" },
+        Glaze { light: "#fff0a0", body: "#eda90c", dark: "#774000" },
+    ]
+    open(mut s, "#2c1a7a", "#0d0626", glazes)
+    let r = Rng { state: 53u64 }
+    for row in 0..4u64 {
+        for i in 0..12u64 {
+            let x = i.to_f64() * 112.0 + (row % 2u64).to_f64() * 56.0 + r.between(-14.0, 14.0)
+            let y = row.to_f64() * 104.0 + 40.0 + r.between(-12.0, 12.0)
+            pumpkin(mut s, x, y, r.between(0.8, 1.15), (i + row * 2u64) % 3u64)
+        }
+    }
+    close(mut s)
+    s
+}

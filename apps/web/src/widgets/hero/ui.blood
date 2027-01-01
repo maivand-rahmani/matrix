@@ -7,7 +7,7 @@ pub fn render(mut v: web.View<()>) {
         v.div(class: "hero__word", decorative: true) { v =>
             let drops: [u64; 5] = [147u64, 334u64, 682u64, 1061u64, 1309u64]
             shared.ui.vessel.render_dripping(
-                shared.ui.vessel.Word { id: "matrix", text: "MATRIX", natural: 1364u64, art: .Capillaries, modifier: "vw--live" },
+                shared.ui.vessel.Word { id: "matrix", text: "MATRIX", natural: 1364u64, art: .Eyes, modifier: "vw--live" },
                 drops,
                 mut v,
             )

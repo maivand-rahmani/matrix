@@ -9,10 +9,9 @@ for editing this directory is in `.claude/skills/blood`.
 
 ## Design: vessels
 
-The background is flat. Pictures live inside letterforms: every page title,
-hour, section number and version is a window onto one of twelve generated
-artworks. The only motion is a slow drift inside the large words and the drops
-falling from the home wordmark, both pure CSS and off under reduced motion.
+The background is flat and pictures live inside letterforms. The artwork is
+being redesigned; `src/shared/art/` holds the current scenes. The
+documentation search is the one wasm island, so building needs `wasm-ld`.
 
 ## Content rules
 
@@ -25,6 +24,7 @@ falling from the home wordmark, both pure CSS and off under reduced motion.
 
 | Route | What it answers |
 | --- | --- |
+| `/docs/` | Every terminal and Telegram command, searchable |
 | `/` | What it is, a day with it, what it keeps, where you reach it, its limits, install |
 | `/features/` | Every capability in groups, each labelled with its real state |
 | `/changelog/` | Released versions and what is planned |
@@ -52,6 +52,7 @@ Requirements:
 - [Blood](https://github.com/anomalyco/blood) `0.0.30` (`~/.blood/bin/blood` or
   `blood` on `PATH`).
 - Clang 16+ for the native build.
+- `wasm-ld` (lld) for the search island.
 - Network access on the first build so Blood can fetch the pinned `web` and
   `web.build` Git dependencies in `package.lock`.
 
@@ -134,6 +135,7 @@ found page, and all hashed assets are content-addressed.
 | --- | --- |
 | A capability or its state | `src/entities/feature/model.blood` |
 | A release or the plan | `src/entities/release/model.blood` |
+| A documented command | `src/entities/command/model.blood` |
 | Install steps, env rows, FAQ | `src/entities/install/model.blood` |
 | Home sections | `src/widgets/{hero,day,triptych,reach,limits,install-cta}/` |
 | An artwork | `src/shared/art/` |

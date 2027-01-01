@@ -18,7 +18,7 @@ impl shared.lib.page.Page for Features {
             v.main(class: "site-main", id: "main") { v =>
                 widgets.page_masthead.render(
                     widgets.page_masthead.Masthead {
-                        word: "FEATURES", natural: 1691u64, art: .Capillaries,
+                        word: "FEATURES", natural: 1691u64, art: .Eyes,
                         title: "What it can do, and what it cannot yet.",
                         lead: "Open a group to see each capability and its real state.",
                         meta: "${entities.feature.group_count()} groups · checked against the repository docs",

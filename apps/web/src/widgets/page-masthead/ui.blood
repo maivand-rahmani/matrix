@@ -20,6 +20,8 @@ pub fn render(m: Masthead, mut v: web.View<()>) {
         }
         v.h1(class: "display") { v => v.text(m.title) }
         v.p(class: "lead") { v => v.text(m.lead) }
-        v.p(class: "eyebrow mast__meta") { v => v.text(m.meta) }
+        if !m.meta.is_empty() {
+            v.p(class: "eyebrow mast__meta") { v => v.text(m.meta) }
+        }
     }
 }

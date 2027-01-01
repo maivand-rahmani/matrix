@@ -33,10 +33,11 @@ priv fn origin_from_env() -> str needs { std.sys.Env } {
     shared.config.SITE_ORIGIN_FALLBACK.clone()
 }
 
-priv fn make_ctx(origin: str, css_url: str) -> shared.config.PageContext {
+priv fn make_ctx(origin: str, css_url: str, wasm_url: str) -> shared.config.PageContext {
     shared.config.PageContext {
         origin: origin.clone()
         css_url: css_url.clone()
+        wasm_url: wasm_url.clone()
     }
 }
 
@@ -76,13 +77,14 @@ priv fn add_page<P: shared.lib.page.Page>(
     site.add_page(meta.route, head) { v => shared.lib.page.Page.render(p, ctx, mut v) }
 }
 
-priv const CSS_FILES: [str; 19] = [
+priv const CSS_FILES: [str; 20] = [
     "src/app/styles/base.css",
     "src/shared/ui/ui.css",
     "src/entities/feature/ui.css",
     "src/entities/release/ui.css",
     "src/entities/install/ui.css",
     "src/features/install-switcher/ui.css",
+    "src/features/command-search/ui.css",
     "src/widgets/site-header/ui.css",
     "src/widgets/site-footer/ui.css",
     "src/widgets/page-masthead/ui.css",
@@ -101,6 +103,7 @@ priv const CSS_FILES: [str; 19] = [
 priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
     let out_dir = if args.len() > 0u64 { args[0u64].clone() } else { "dist" }
+    let wasm_path = if args.len() > 1u64 { args[1u64].clone() } else { ".build/islands.wasm" }
 
     let origin = origin_from_env()
     let site = web.build.Site.new(out_dir)
@@ -114,18 +117,20 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     site.public_dir = "public"
 
     let css_url = site.add_css_bundle("matrix.css", CSS_FILES)?
+    let wasm_url = site.add_island("command-search", wasm_path)?
     for i in 0..shared.art.COUNT {
         let art = shared.art.nth(i)
         site.add_raw("art/${shared.art.name(art)}.svg", shared.art.render(art))
     }
 
-    add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url))
-    add_page(mut site, pages.features_page.Features {}, make_ctx(origin, css_url))
-    add_page(mut site, pages.changelog_page.Changelog {}, make_ctx(origin, css_url))
-    add_page(mut site, pages.install_page.Install {}, make_ctx(origin, css_url))
-    add_page(mut site, pages.not_found_page.NotFound {}, make_ctx(origin, css_url))
+    add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.docs_page.Docs {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.features_page.Features {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.changelog_page.Changelog {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.install_page.Install {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.not_found_page.NotFound {}, make_ctx(origin, css_url, wasm_url))
 
-    site.add_raw("llms.txt", "# Matrix\n\n> An open source personal AI agent you run on your own server, reached through Telegram or Yandex Alice. Version ${shared.config.MATRIX_VERSION}.\n\n## Pages\n\n- / — what it is, a day with it, where you reach it, its limits and install\n- /features/ — every capability and its real state\n- /changelog/ — released versions and what is planned\n- /install/ — requirements, installer, manual path, AI-agent prompt, second computers, .env and FAQ\n\n## Facts\n\n- Runtime: Python 3.10+, Docker Compose, SQLite (WAL).\n- Source: https://github.com/maivand-rahmani/matrix\n- Safety: confirmation is decided by code, never by the model; it is a barrier, not a sandbox.\n- A rewrite of the agent in Blood is planned, not released. The website in apps/web is already written in Blood.\n")
+    site.add_raw("llms.txt", "# Matrix\n\n> An open source personal AI agent you run on your own server, reached through Telegram or Yandex Alice. Version ${shared.config.MATRIX_VERSION}.\n\n## Pages\n\n- / — what it is, a day with it, where you reach it, its limits and install\n- /docs/ — every terminal and Telegram command, searchable\n- /features/ — every capability and its real state\n- /changelog/ — released versions and what is planned\n- /install/ — requirements, installer, manual path, AI-agent prompt, second computers, .env and FAQ\n\n## Facts\n\n- Runtime: Python 3.10+, Docker Compose, SQLite (WAL).\n- Source: https://github.com/maivand-rahmani/matrix\n- Safety: confirmation is decided by code, never by the model; it is a barrier, not a sandbox.\n- A rewrite of the agent in Blood is planned, not released. The website in apps/web is already written in Blood.\n")
     site.add_raw("site.webmanifest", "{\"name\":\"Matrix\",\"short_name\":\"Matrix\",\"description\":\"A personal AI agent with a pulse\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#130d0e\",\"theme_color\":\"#a8293a\",\"icons\":[{\"src\":\"/favicon.svg\",\"sizes\":\"any\",\"type\":\"image/svg+xml\"}]}\n")
 
     let rep = site.build()?

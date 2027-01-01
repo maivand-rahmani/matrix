@@ -27,7 +27,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "requirements")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-1", text: "01", natural: 419u64, art: .Contours, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-1", text: "01", natural: 419u64, art: .Spiders, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("BEFORE YOU START") }
                         v.h2(class: "pblock__title") { v => v.text("What the server needs") }
@@ -52,7 +52,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "quickstart")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-2", text: "02", natural: 419u64, art: .Marble, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-2", text: "02", natural: 419u64, art: .Pumpkins, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("QUICK START") }
                         v.h2(class: "pblock__title") { v => v.text("The guided install") }
@@ -104,7 +104,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "aftercare")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-3", text: "03", natural: 419u64, art: .Ripples, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-3", text: "03", natural: 419u64, art: .Chains, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("AFTERCARE") }
                         v.h2(class: "pblock__title") { v => v.text("Update, logs, stop") }
@@ -124,7 +124,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "wiring")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-4", text: "04", natural: 419u64, art: .Weave, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-4", text: "04", natural: 419u64, art: .Hands, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("OPTIONAL CONNECTIONS") }
                         v.h2(class: "pblock__title") { v => v.text("Optional systems, one .env") }
@@ -147,7 +147,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "nodes")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-5", text: "05", natural: 419u64, art: .Scales, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-5", text: "05", natural: 419u64, art: .Spiders, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("OTHER COMPUTERS") }
                         v.h2(class: "pblock__title") { v => v.text("Matrix Nodes") }
@@ -189,7 +189,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "env")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-6", text: "06", natural: 419u64, art: .Guilloche, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-6", text: "06", natural: 419u64, art: .Hands, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("THE .ENV CHEAT SHEET") }
                         v.h2(class: "pblock__title") { v => v.text("The lines that matter") }
@@ -213,7 +213,7 @@ pub fn render(mut v: web.View<()>) {
             v.el("section", class: "pblock") { v =>
                 v.attr("id", "faq")
                 v.header(class: "pblock__head") { v =>
-                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-7", text: "07", natural: 419u64, art: .Curtain, modifier: "vw--figure pblock__num" }, mut v)
+                    shared.ui.vessel.render(shared.ui.vessel.Word { id: "step-7", text: "07", natural: 419u64, art: .Fangs, modifier: "vw--figure pblock__num" }, mut v)
                     v.div(class: "pblock__intro") { v =>
                         v.p(class: "pblock__kicker") { v => v.text("GOOD TO KNOW") }
                         v.h2(class: "pblock__title") { v => v.text("FAQ") }

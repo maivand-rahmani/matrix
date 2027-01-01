@@ -42,22 +42,22 @@ html { scroll-behavior: auto }
 /* shared ui — vessels, drips, type roles, actions, commands, tags, folds */
 .vw { width: 100%; height: auto; overflow: visible }
 .vw text { font-family: var(--serif); font-size: 300px; font-weight: 900; font-variation-settings: "opsz" 11 }
-.vw__edge { fill: none; stroke: var(--rose); stroke-opacity: .7; stroke-width: 1px; vector-effect: non-scaling-stroke }
+.vw__bevel { fill: none; stroke: #14030a; stroke-opacity: .42; stroke-width: 9px }
+.vw { filter: drop-shadow(0 12px 16px rgb(0 0 0 / .32)) }
+.vw__edge { fill: none; stroke: #fff1e6; stroke-opacity: .5; stroke-width: 1px; vector-effect: non-scaling-stroke }
 .vw--live .vw__art { animation: art-drift 38s ease-in-out infinite alternate }
 @keyframes art-drift { from { transform: translateX(-55px) } to { transform: translateX(55px) } }
 .vw--figure { width: auto; height: clamp(84px, 13vw, 150px); max-width: 100% }
 
-.drip__neck, .drip__bead, .drip__fall { animation: 9s cubic-bezier(.45, 0, .6, 1) infinite }
+.drip__neck, .drip__bead { animation: 9s cubic-bezier(.45, 0, .6, 1) infinite }
 .drip__neck { transform-origin: 0 0; animation-name: drip-neck }
 .drip__bead { animation-name: drip-bead }
-.drip__fall { opacity: 0; animation-name: drip-fall }
 .drip--b * { animation-duration: 11s; animation-delay: -4s }
 .drip--c * { animation-duration: 13s; animation-delay: -9s }
 .drip--d * { animation-duration: 10s; animation-delay: -6.5s }
 .drip--e * { animation-duration: 12s; animation-delay: -2s }
 @keyframes drip-neck { 0% { transform: scaleY(.15) } 62% { transform: scaleY(1) } 68%, 100% { transform: scaleY(.15) } }
 @keyframes drip-bead { 0% { transform: translateY(3px) scale(.4) } 62% { transform: translateY(32px) scale(1.25) } 68%, 100% { transform: translateY(5px) scale(.5) } }
-@keyframes drip-fall { 0%, 62% { transform: translateY(32px); opacity: 0 } 63% { opacity: 1 } 84% { opacity: 1 } 92%, 100% { transform: translateY(128px); opacity: 0 } }
 
 .eyebrow { font: 500 11px/1.6 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted) }
 .display { font-size: clamp(32px, 4.4vw, 52px); text-align: center }
@@ -92,6 +92,7 @@ font-size: 15px; font-weight: 600; text-decoration: none; transition: background
 .fold { margin-top: 22px; border-top: 1px solid var(--line) }
 .fold__q { padding: 14px 0; cursor: pointer; font-size: 15px }
 .fold__q:hover { color: var(--rose) }
+:root[data-theme="plasma"] .vw__edge { stroke: #3a0b15; stroke-opacity: .55 }
 
 /* entity: feature — legend and capability rows */
 .legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px }
@@ -139,6 +140,30 @@ font-size: 15px; font-weight: 600; text-decoration: none; transition: background
 .ptab:hover { border-color: var(--rose) }
 .ptab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
 .ppanel__note { margin-top: 16px; color: var(--muted); font-size: 15px }
+
+/* documentation search and command list */
+.docs { display: grid; gap: 28px }
+.docs__bar { position: sticky; top: 0; z-index: 5; display: grid; gap: 8px; padding: 14px 0 10px; background: var(--bg) }
+.docs__input { width: 100%; min-height: 58px; padding: 0 22px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 18px }
+.docs__input:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px }
+.docs__status { display: flex; justify-content: space-between; min-height: 24px; padding: 0 22px; font-size: 13px; color: var(--muted) }
+.docs__clear { border: 0; background: none; color: var(--rose); font: inherit; cursor: pointer }
+.docs__toc { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center }
+.docs__chip { padding: 8px 15px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--muted); text-decoration: none }
+.docs__chip:hover { color: var(--ink); border-color: var(--line-strong) }
+.docs__none { text-align: center; color: var(--muted) }
+.docs__group { scroll-margin-top: 120px }
+.docs__title { font-family: var(--serif); font-size: clamp(24px, 3vw, 32px); margin: 12px 0 8px }
+.docs__list { margin: 0; padding: 0; list-style: none }
+.docs__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line) }
+.docs__run { font-family: var(--mono); font-size: 14px; color: var(--ink); overflow-wrap: anywhere }
+.docs__what { margin: 0; font-size: 15px; color: var(--muted) }
+.docs__copy { min-width: 76px; min-height: 34px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer }
+.docs__copy:hover { color: var(--ink); border-color: var(--line-strong) }
+@media (max-width: 720px) {
+  .docs__row { grid-template-columns: minmax(0, 1fr) auto }
+  .docs__what { grid-column: 1 / -1; grid-row: 2 }
+}
 
 /* widget: site header */
 .site-head { display: flex; flex-wrap: wrap; gap: 14px 30px; align-items: center; padding: 26px 0 }

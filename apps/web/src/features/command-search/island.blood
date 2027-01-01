@@ -1,0 +1,112 @@
+/// Documentation search: type any word and the command list narrows at once.
+/// The server HTML already lists every command, so the page works without it.
+namespace features.command_search
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Props {
+    pub revision: i64 = 1i64
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct State {
+    pub query: str = ""
+}
+
+pub enum Msg {
+    Query(str)
+    Clear
+}
+
+pub fn init(move _p: Props) -> State {
+    State {}
+}
+
+pub fn on(mut s: State, move msg: Msg, mut _cmds: web.Cmds<Msg>) {
+    match msg {
+        .Query(q) => s.query = q.clone(),
+        .Clear => s.query = "",
+    }
+}
+
+/// Every typed word must appear in the command, its description, its extra
+/// words or its group title.
+priv fn matches(query: str, c: entities.command.Command, group: str) -> bool {
+    let needle = std.text.lower(query)
+    let hay = std.text.lower("${c.run} ${c.what} ${c.also} ${group}")
+    for word in needle.split(" ") {
+        if !word.is_empty() && !hay.contains(word) { return false }
+    }
+    true
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let groups = entities.command.groups()
+    let commands = entities.command.all()
+    let found = 0u64
+    for i in 0..commands.len() {
+        if matches(s.query, commands[i], groups[commands[i].group].title) { found += 1u64 }
+    }
+
+    v.div(class: "docs") { v =>
+        v.div(class: "docs__bar") { v =>
+            v.el("input", class: "docs__input") { v =>
+                v.attr("type", "search")
+                v.attr("placeholder", "Search: reminder, model, laptop, logs…")
+                v.attr("aria-label", "Search commands")
+                v.attr("autocomplete", "off")
+                v.attr("spellcheck", "false")
+                v.value(s.query)
+                v.on(web.INPUT) { e => .Some(.Query(e.value.clone())) }
+            }
+            v.div(class: "docs__status") { v =>
+                v.span(class: "docs__count") { v =>
+                    v.attr("aria-live", "polite")
+                    v.text("${found} of ${commands.len()} commands")
+                }
+                if !s.query.is_empty() {
+                    v.el("button", class: "docs__clear") { v =>
+                        v.attr("type", "button")
+                        v.on_click(.Clear)
+                        v.text("Clear")
+                    }
+                }
+            }
+        }
+        if s.query.is_empty() {
+            v.nav(class: "docs__toc", label: "Sections") { v =>
+                for g in 0..groups.len() {
+                    v.link("#${groups[g].id}", class: "docs__chip") { v => v.text(groups[g].title) }
+                }
+            }
+        }
+        if found == 0u64 {
+            v.p(class: "docs__none") { v => v.text("Nothing matches. Try one word, such as memory or update.") }
+        }
+        for g in 0..groups.len() {
+            let any = false
+            for i in 0..commands.len() {
+                if commands[i].group == g && matches(s.query, commands[i], groups[g].title) { any = true }
+            }
+            if any {
+                v.section(class: "docs__group", id: groups[g].id) { v =>
+                    v.h2(class: "docs__title") { v => v.text(groups[g].title) }
+                    v.ul(class: "docs__list") { v =>
+                        for i in 0..commands.len() {
+                            if commands[i].group == g && matches(s.query, commands[i], groups[g].title) {
+                                v.li(class: "docs__row") { v =>
+                                    v.code(class: "docs__run") { v => v.text(commands[i].run) }
+                                    v.p(class: "docs__what") { v => v.text(commands[i].what) }
+                                    v.copy_button(commands[i].run, "Copy", done: "Copied", class: "docs__copy")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("command-search", init, draw, on)
+}

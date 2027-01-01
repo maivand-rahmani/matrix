@@ -18,7 +18,7 @@ priv fn open_svg(w: Word, mut s: str) {
     let glyphs = "<text x=\"12\" y=\"245\" textLength=\"${w.natural}\" lengthAdjust=\"spacingAndGlyphs\""
     s.push("<defs><clipPath id=\"vw-${w.id}\">${glyphs}>${w.text}</text></clipPath></defs>")
     let wide = width + 120u64
-    s.push("<g clip-path=\"url(#vw-${w.id})\"><image class=\"vw__art\" href=\"${shared.art.url(w.art)}\" x=\"-60\" y=\"0\" width=\"${wide}\" height=\"270\" preserveAspectRatio=\"xMidYMid slice\"/></g>")
+    s.push("<g clip-path=\"url(#vw-${w.id})\"><image class=\"vw__art\" href=\"${shared.art.url(w.art)}\" x=\"-60\" y=\"0\" width=\"${wide}\" height=\"270\" preserveAspectRatio=\"xMidYMid slice\"/>${glyphs} class=\"vw__bevel\">${w.text}</text></g>")
     s.push("${glyphs} class=\"vw__edge\">${w.text}</text>")
 }
 
@@ -29,12 +29,11 @@ pub fn render(w: Word, mut v: web.View<()>) {
     v.html(web.Html.trusted(s))
 }
 
-/// A hanging drop that swells, lets go and falls. Pure SVG and CSS.
+/// A drop that hangs from the baseline and swells. Pure SVG and CSS.
 priv fn drip(mut s: str, x: u64, variant: str) {
     s.push("<g transform=\"translate(${x} 244)\"><g class=\"drip drip--${variant}\">")
     s.push("<path class=\"drip__neck\" d=\"M-11 -2C-4 4 -3 16 -3 32H3C3 16 4 4 11 -2Z\" fill=\"url(#drop)\"/>")
     s.push("<g class=\"drip__bead\"><circle r=\"9\" fill=\"url(#drop)\"/><circle cx=\"-3\" cy=\"-3\" r=\"2\" fill=\"#ffd9d6\" fill-opacity=\".85\"/></g>")
-    s.push("<g class=\"drip__fall\"><path d=\"M0 -13C3 -5 8 -1 8 5a8 8 0 0 1-16 0C-8 -1 -3 -5 0 -13Z\" fill=\"url(#drop)\"/><circle cx=\"-3\" cy=\"2\" r=\"2\" fill=\"#ffd9d6\" fill-opacity=\".85\"/></g>")
     s.push("</g></g>")
 }
 

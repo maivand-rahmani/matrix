@@ -1,0 +1,139 @@
+/// Every command the documentation page lists. Syntax follows `--help` and docs/.
+namespace entities.command
+
+pub struct Group {
+    pub id: str
+    pub title: str
+}
+
+pub struct Command {
+    pub group: u64
+    pub run: str
+    pub what: str
+    /// Extra words people might search for.
+    pub also: str
+}
+
+pub const GROUP_COUNT: u64 = 13u64
+
+pub fn groups() -> Vec<Group> {
+    let out: Vec<Group> = []
+    out.push(Group { id: "start", title: "Start here" })
+    out.push(Group { id: "server", title: "Run the server" })
+    out.push(Group { id: "chat", title: "Talk to it" })
+    out.push(Group { id: "jobs", title: "Server jobs" })
+    out.push(Group { id: "goals", title: "Goals and autonomy" })
+    out.push(Group { id: "personal", title: "Tasks, reminders, notes" })
+    out.push(Group { id: "memory", title: "Memory and settings" })
+    out.push(Group { id: "models", title: "Models and providers" })
+    out.push(Group { id: "nodes", title: "Other computers" })
+    out.push(Group { id: "ext", title: "Extensions and events" })
+    out.push(Group { id: "fix", title: "Check, fix, update" })
+    out.push(Group { id: "yandex", title: "Yandex Station" })
+    out.push(Group { id: "telegram", title: "In Telegram" })
+    out
+}
+
+priv fn add(mut out: Vec<Command>, group: u64, run: str, what: str, also: str) {
+    out.push(Command { group, run: run.clone(), what: what.clone(), also: also.clone() })
+}
+
+pub fn all() -> Vec<Command> {
+    let out: Vec<Command> = []
+    add(mut out, 0u64, "./install.sh", "Install on a Linux server with Docker. Safe to run again.", "setup first")
+    add(mut out, 0u64, "matrix --help", "List every command.", "help")
+    add(mut out, 0u64, "matrix help", "List the management commands: goals, models, memory and more.", "help")
+    add(mut out, 0u64, "matrix onboard ./local-matrix", "Set up without Docker: creates the workspace, data path and CLI token.", "native pipx")
+    add(mut out, 0u64, "matrix init", "Create .env and your workspace files.", "env")
+    add(mut out, 0u64, "matrix config set OPENCODE_GO_API_KEY", "Save a key without showing it on screen.", "api key secret token")
+    add(mut out, 0u64, "matrix config list", "See which settings are filled in (names only).", "env")
+    add(mut out, 0u64, "matrix doctor", "Check the settings and what is reachable.", "problem broken")
+    add(mut out, 1u64, "matrix runtime start", "Start the server in this terminal.", "run serve launch")
+    add(mut out, 1u64, "matrix runtime status", "Is it running?", "health up")
+    add(mut out, 1u64, "matrix runtime stop", "Stop the server.", "shutdown quit")
+    add(mut out, 1u64, "matrix status", "The current state of everything.", "overview")
+    add(mut out, 1u64, "matrix logs --follow", "Watch the log live.", "debug errors")
+    add(mut out, 1u64, "matrix screen system", "Disk, memory, services.", "server dashboard")
+    add(mut out, 2u64, "matrix chat \"What do I have planned today?\"", "Send one message to the agent.", "ask talk question")
+    add(mut out, 2u64, "matrix chat --new", "Start a fresh conversation.", "reset session")
+    add(mut out, 2u64, "matrix chat --cancel", "Stop what the agent is doing now.", "abort")
+    add(mut out, 2u64, "matrix screen today", "Events, reminders and tasks for today.", "agenda day")
+    add(mut out, 3u64, "matrix control run options", "What can run a server job.", "opencode agent")
+    add(mut out, 3u64, "matrix control run prepare --input-json -", "Describe a job and get a preview with a token.", "opencode task")
+    add(mut out, 3u64, "matrix control run confirm token=TOKEN", "Start the job you previewed.", "approve yes")
+    add(mut out, 3u64, "matrix control run get id=ID", "See a job and its result.", "status output")
+    add(mut out, 3u64, "matrix screen work", "What the agent is working on.", "jobs sessions")
+    add(mut out, 4u64, "matrix goals list all", "All long-term goals.", "plans")
+    add(mut out, 4u64, "matrix goals add \"Title | description | done when\"", "Give it a goal.", "new create plan")
+    add(mut out, 4u64, "matrix goals show N", "Steps and state of goal N.", "progress")
+    add(mut out, 4u64, "matrix goals pause N", "Pause a goal. Also: resume, done, cancel.", "stop finish")
+    add(mut out, 4u64, "matrix goals ok STEP", "Approve a waiting step. Use no STEP to refuse.", "confirm yes")
+    add(mut out, 4u64, "matrix goals answer STEP text", "Answer a step that asked you something.", "reply")
+    add(mut out, 4u64, "matrix autonomy off|observe|assist|act", "How much it may do on its own.", "kill switch safety level")
+    add(mut out, 4u64, "matrix limits", "Daily limits of background work.", "budget money")
+    add(mut out, 5u64, "matrix control task add \"text=Review the release\"", "Add a to-do.", "todo")
+    add(mut out, 5u64, "matrix command tasks list", "Your to-do list.", "todo")
+    add(mut out, 5u64, "matrix command remind list", "Your reminders.", "alarm")
+    add(mut out, 5u64, "matrix command notes list", "Your notes.", "memo")
+    add(mut out, 5u64, "matrix command calendar week", "Events this week.", "schedule meetings")
+    add(mut out, 5u64, "matrix command search WORD", "Search past talk, memory and notes.", "find history")
+    add(mut out, 5u64, "matrix command export notes json > notes.json", "Save your data to a file.", "backup download md csv")
+    add(mut out, 6u64, "matrix memory list", "What it remembers about you.", "facts")
+    add(mut out, 6u64, "matrix memory confirm N", "Mark fact N as correct.", "true")
+    add(mut out, 6u64, "matrix memory forget N", "Delete fact N.", "remove delete")
+    add(mut out, 6u64, "matrix history", "What was changed and when.", "audit")
+    add(mut out, 6u64, "matrix screen settings", "Current settings.", "preferences")
+    add(mut out, 7u64, "matrix models roles", "Which model does which job.", "assignment")
+    add(mut out, 7u64, "matrix models providers", "Providers you can choose from.", "list")
+    add(mut out, 7u64, "matrix models list PROVIDER", "The models a provider offers.", "catalog")
+    add(mut out, 7u64, "matrix models set ROLE provider/model", "Change the model for a role (or all).", "switch")
+    add(mut out, 7u64, "matrix models test ROLE", "Check that a role's model answers.", "broken")
+    add(mut out, 7u64, "matrix models paid off", "Forbid paid fallback models.", "money cost")
+    add(mut out, 7u64, "matrix providers add NAME openai URL", "Add an OpenAI-compatible endpoint. Also: responses, anthropic.", "ollama lm studio local")
+    add(mut out, 7u64, "matrix usage 7", "Calls, tokens and money for 7 days.", "cost spend")
+    add(mut out, 8u64, "matrix node pair", "On the main server: get a one-time code.", "connect laptop second")
+    add(mut out, 8u64, "matrix node connect", "On the other computer: guided pairing and start.", "join laptop")
+    add(mut out, 8u64, "matrix node approve NAME", "On the main server: accept the new computer.", "confirm")
+    add(mut out, 8u64, "matrix node list", "Your computers.", "devices")
+    add(mut out, 8u64, "matrix node allow read FOLDER", "On that computer: allow reading a folder. Also: write, shell, opencode, command.", "permission access")
+    add(mut out, 8u64, "matrix node deny shell", "On that computer: take a permission back.", "revoke")
+    add(mut out, 8u64, "matrix node jobs", "Jobs sent to your computers.", "queue")
+    add(mut out, 8u64, "matrix node remove NAME", "Forget a computer.", "delete unpair")
+    add(mut out, 8u64, "matrix node main owner@matrix-main", "Run owner commands from a node over SSH.", "remote")
+    add(mut out, 9u64, "matrix ext list", "Installed extensions.", "plugins mcp")
+    add(mut out, 9u64, "matrix ext enable NAME", "Turn an extension on. Use disable to turn it off.", "plugin mcp")
+    add(mut out, 9u64, "matrix ext check NAME", "Is the extension healthy?", "test")
+    add(mut out, 9u64, "matrix events list", "Recent events.", "log")
+    add(mut out, 9u64, "matrix events repos add owner/repo", "Watch a GitHub repository.", "ci notifications")
+    add(mut out, 9u64, "matrix publish TYPE --payload -", "Send your own event to the agent.", "webhook hook")
+    add(mut out, 10u64, "matrix doctor", "First thing to run when something is wrong.", "problem error help")
+    add(mut out, 10u64, "matrix logs --lines 100", "The last lines of the log.", "error debug")
+    add(mut out, 10u64, "matrix stats --days 7", "Request timings and counts.", "metrics slow")
+    add(mut out, 10u64, "matrix update", "Is there a newer version?", "upgrade check")
+    add(mut out, 10u64, "matrix update --apply", "Install it.", "upgrade")
+    add(mut out, 11u64, "matrix login", "Sign in to Yandex once with a QR code.", "token auth alice")
+    add(mut out, 11u64, "matrix yandex devices", "Your speakers.", "station list")
+    add(mut out, 11u64, "matrix yandex say \"Dinner is ready\"", "Make the Station speak.", "announce voice alice")
+    add(mut out, 11u64, "matrix yandex command \"включи музыку\"", "Send Alice a text command.", "music play alice")
+    add(mut out, 12u64, "/menu", "The main screen with buttons.", "start home")
+    add(mut out, 12u64, "/help", "All commands, or /help NAME for one.", "")
+    add(mut out, 12u64, "/today", "Reminders, tasks and events for today.", "agenda")
+    add(mut out, 12u64, "/tasks add TEXT", "Add a to-do.", "todo")
+    add(mut out, 12u64, "/remind add TEXT", "Set a reminder.", "alarm")
+    add(mut out, 12u64, "/calendar week", "Events this week.", "schedule")
+    add(mut out, 12u64, "/notes add TEXT", "Save a note.", "memo")
+    add(mut out, 12u64, "/memory search WORD", "Look in its memory.", "facts find")
+    add(mut out, 12u64, "/search WORD", "Search past talk, facts and notes.", "find history")
+    add(mut out, 12u64, "/digest", "Morning or evening summary.", "brief")
+    add(mut out, 12u64, "/status", "Services, disk, memory, running work.", "health")
+    add(mut out, 12u64, "/jobs", "Background tasks. /result ID shows one.", "work")
+    add(mut out, 12u64, "/cancel", "Stop the current task.", "abort")
+    add(mut out, 12u64, "/new", "Start a fresh conversation.", "reset")
+    add(mut out, 12u64, "/model", "See or change the model.", "switch")
+    add(mut out, 12u64, "/notify quiet 23:00-08:00", "Set quiet hours.", "silent mute")
+    add(mut out, 12u64, "/style short", "Shorter or longer answers.", "length")
+    add(mut out, 12u64, "/voice auto", "Voice replies: on, off or auto.", "speech audio")
+    add(mut out, 12u64, "/music", "Control the speaker.", "station play")
+    add(mut out, 12u64, "/export all md", "Download your data.", "backup")
+    out
+}

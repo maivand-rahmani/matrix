@@ -1,0 +1,33 @@
+/// Three-dimensional primitives: perspective, depth ordering and lighting.
+namespace shared.art
+
+/// One lit bead in space. Overlapping beads along a curve read as a glossy tube.
+@derive(Copy, Eq, Show)
+pub struct Bead {
+    pub x: f64
+    pub y: f64
+    pub z: f64
+    pub r: f64
+    pub glaze: u64
+}
+
+const CAMERA: f64 = 620.0
+const LAYERS: u64 = 16u64
+
+/// Paints beads far to near, shrinking the distant ones. `z` grows toward the eye.
+pub fn paint(mut s: str, beads: Vec<Bead>) {
+    let near = 220.0
+    for layer in 0..LAYERS {
+        let lo = (layer.to_f64() / LAYERS.to_f64()) * 2.0 * near - near
+        let hi = lo + 2.0 * near / LAYERS.to_f64()
+        for i in 0..beads.len() {
+            let b = beads[i]
+            let low = if layer == 0u64 { true } else { b.z >= lo }
+            let high = if layer + 1u64 == LAYERS { true } else { b.z < hi }
+            if low && high {
+                let k = CAMERA / (CAMERA - b.z)
+                ball(mut s, 600.0 + (b.x - 600.0) * k, 200.0 + (b.y - 200.0) * k, b.r * k, b.glaze)
+            }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+/* documentation search and command list */
+.docs { display: grid; gap: 28px }
+.docs__bar { position: sticky; top: 0; z-index: 5; display: grid; gap: 8px; padding: 14px 0 10px; background: var(--bg) }
+.docs__input { width: 100%; min-height: 58px; padding: 0 22px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 18px }
+.docs__input:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px }
+.docs__status { display: flex; justify-content: space-between; min-height: 24px; padding: 0 22px; font-size: 13px; color: var(--muted) }
+.docs__clear { border: 0; background: none; color: var(--rose); font: inherit; cursor: pointer }
+.docs__toc { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center }
+.docs__chip { padding: 8px 15px; border: 1px solid var(--line); border-radius: 999px; font-size: 14px; color: var(--muted); text-decoration: none }
+.docs__chip:hover { color: var(--ink); border-color: var(--line-strong) }
+.docs__none { text-align: center; color: var(--muted) }
+.docs__group { scroll-margin-top: 120px }
+.docs__title { font-family: var(--serif); font-size: clamp(24px, 3vw, 32px); margin: 12px 0 8px }
+.docs__list { margin: 0; padding: 0; list-style: none }
+.docs__row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 8px 20px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line) }
+.docs__run { font-family: var(--mono); font-size: 14px; color: var(--ink); overflow-wrap: anywhere }
+.docs__what { margin: 0; font-size: 15px; color: var(--muted) }
+.docs__copy { min-width: 76px; min-height: 34px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer }
+.docs__copy:hover { color: var(--ink); border-color: var(--line-strong) }
+@media (max-width: 720px) {
+  .docs__row { grid-template-columns: minmax(0, 1fr) auto }
+  .docs__what { grid-column: 1 / -1; grid-row: 2 }
+}

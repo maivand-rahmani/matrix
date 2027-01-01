@@ -16,6 +16,7 @@ pub const SITE_VERSION: str = "0.2.4"
 pub struct PageContext {
     pub origin: str
     pub css_url: str
+    pub wasm_url: str
 }
 
 /// The minimum contract between a page and the site builder.

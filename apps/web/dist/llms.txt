@@ -5,6 +5,7 @@
 ## Pages
 
 - / — what it is, a day with it, where you reach it, its limits and install
+- /docs/ — every terminal and Telegram command, searchable
 - /features/ — every capability and its real state
 - /changelog/ — released versions and what is planned
 - /install/ — requirements, installer, manual path, AI-agent prompt, second computers, .env and FAQ

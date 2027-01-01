@@ -9,6 +9,7 @@ pub struct NavLink {
 
 pub fn primary() -> Vec<NavLink> {
     let out: Vec<NavLink> = []
+    out.push(NavLink { key: "docs", label: "Docs", href: "/docs/" })
     out.push(NavLink { key: "features", label: "Features", href: "/features/" })
     out.push(NavLink { key: "changelog", label: "Changelog", href: "/changelog/" })
     out.push(NavLink { key: "install", label: "Install", href: "/install/" })
@@ -18,7 +19,7 @@ pub fn primary() -> Vec<NavLink> {
 pub fn footer_secondary() -> Vec<NavLink> {
     let out: Vec<NavLink> = []
     out.push(NavLink { key: "repo", label: "GitHub", href: shared.config.REPO_URL.clone() })
-    out.push(NavLink { key: "docs", label: "Documentation", href: shared.config.DOCS_URL.clone() })
+    out.push(NavLink { key: "guides", label: "Guides on GitHub", href: shared.config.DOCS_URL.clone() })
     out.push(NavLink { key: "blood", label: "Blood language", href: shared.config.BLOOD_URL.clone() })
     out
 }

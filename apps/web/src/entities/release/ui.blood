@@ -21,12 +21,12 @@ pub fn render_badge(s: ReleaseStatus, mut v: web.View<()>) {
 
 priv fn word_for(code: str) -> shared.ui.vessel.Word {
     let (natural, art, id): (u64, shared.art.Art, str) = match code {
-        "NEXT" => (910u64, .Marble, "next"),
-        "0.2.4" => (801u64, .Ripples, "v024"),
-        "0.2.1" => (762u64, .Contours, "v021"),
-        "0.2.0" => (806u64, .Weave, "v020"),
-        "63c0bdc" => (1321u64, .Scales, "c63"),
-        _ => (777u64, .Strata, "v100"),
+        "NEXT" => (910u64, .Pumpkins, "next"),
+        "0.2.4" => (801u64, .Chains, "v024"),
+        "0.2.1" => (762u64, .Spiders, "v021"),
+        "0.2.0" => (806u64, .Hands, "v020"),
+        "63c0bdc" => (1321u64, .Spiders, "c63"),
+        _ => (777u64, .Skulls, "v100"),
     }
     shared.ui.vessel.Word { id: id.clone(), text: code.clone(), natural: natural, art: art, modifier: "vw--figure" }
 }

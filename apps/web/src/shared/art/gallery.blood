@@ -1,43 +1,35 @@
-/// The closed set of pictures the site hangs inside its letters.
+/// The closed set of three-dimensional horror scenes the site places inside its letters.
 namespace shared.art
 
 @derive(Copy, Eq, Show)
 pub enum Art {
-    Capillaries
-    Marble
-    Contours
-    Curtain
-    Ridges
-    Ripples
-    Guilloche
-    Valve
-    Strata
-    Weave
-    Helix
-    Scales
+    Eyes
+    Skulls
+    Fangs
+    Hands
+    Spiders
+    Chains
+    Tentacles
+    Pumpkins
 }
 
-pub const COUNT: u64 = 12u64
+pub const COUNT: u64 = 8u64
 
 pub fn nth(i: u64) -> Art {
-    let all: [Art; 12] = [.Capillaries, .Marble, .Contours, .Curtain, .Ridges, .Ripples, .Guilloche, .Valve, .Strata, .Weave, .Helix, .Scales]
+    let all: [Art; 8] = [.Eyes, .Skulls, .Fangs, .Hands, .Spiders, .Chains, .Tentacles, .Pumpkins]
     all[i % COUNT]
 }
 
 pub fn name(a: Art) -> str {
     match a {
-        .Capillaries => "capillaries",
-        .Marble => "marble",
-        .Contours => "contours",
-        .Curtain => "curtain",
-        .Ridges => "ridges",
-        .Ripples => "ripples",
-        .Guilloche => "guilloche",
-        .Valve => "valve",
-        .Strata => "strata",
-        .Weave => "weave",
-        .Helix => "helix",
-        .Scales => "scales",
+        .Eyes => "eyes",
+        .Skulls => "skulls",
+        .Fangs => "fangs",
+        .Hands => "hands",
+        .Spiders => "spiders",
+        .Chains => "chains",
+        .Tentacles => "tentacles",
+        .Pumpkins => "pumpkins",
     }
 }
 
@@ -45,17 +37,13 @@ pub fn url(a: Art) -> str { "/art/${name(a)}.svg" }
 
 pub fn render(a: Art) -> str {
     match a {
-        .Capillaries => capillaries(),
-        .Marble => marble(),
-        .Contours => contours(),
-        .Curtain => curtain(),
-        .Ridges => ridges(),
-        .Ripples => ripples(),
-        .Guilloche => guilloche(),
-        .Valve => valve(),
-        .Strata => strata(),
-        .Weave => weave(),
-        .Helix => helix(),
-        .Scales => scales(),
+        .Eyes => eyes(),
+        .Skulls => skulls(),
+        .Fangs => fangs(),
+        .Hands => hands(),
+        .Spiders => spiders(),
+        .Chains => chains(),
+        .Tentacles => tentacles(),
+        .Pumpkins => pumpkins(),
     }
 }
