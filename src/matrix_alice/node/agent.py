@@ -362,6 +362,21 @@ class Agent:
             json.dump(data, handle, ensure_ascii=False, indent=2)
         os.replace(temporary, path)
 
+    def main_ssh(self) -> str:
+        path = self.folder / "control.json"
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return ""
+        if not isinstance(settings, dict) or not isinstance(settings.get("ssh", ""), str):
+            raise ValueError(f"invalid SSH configuration in {path}")
+        return settings.get("ssh", "")
+
+    def set_main_ssh(self, destination: str) -> None:
+        from .control import validate_destination
+
+        self._write_json("control.json", {"ssh": validate_destination(destination)})
+
     def _done(self) -> list:
         try:
             return json.loads((self.folder / "done.json").read_text(encoding="utf-8"))

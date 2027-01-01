@@ -6,7 +6,7 @@
 #   ./install.sh update           pull the newest code and restart
 #   ./install.sh uninstall        stop Matrix; your settings and data stay
 #   ./install.sh --node --server URL --code CODE [--name N] [--allow-shell]
-#                [--allow-opencode] [--read DIR] [--write DIR]
+#                [--allow-opencode] [--read DIR] [--write DIR] [--foreground] [--main-ssh USER@HOST]
 #                                 second computer: let your main Matrix use it
 #
 # Without a clone (needs a public repository):
@@ -381,17 +381,19 @@ To keep it running while logged out: sudo loginctl enable-linger $(id -un)"
 }
 
 install_node() {
-  local server="" code="" name="" allow=() flags=()
+  local server="" code="" name="" main_ssh="" foreground=0 allow=() flags=()
   while [ $# -gt 0 ]; do
     case "$1" in
+      --foreground) foreground=1 ;;
       --allow-shell) allow+=("shell") flags+=("$1") ;;
       --allow-opencode) allow+=("opencode") flags+=("$1") ;;
-      --server | --code | --name | --read | --write)
+      --server | --code | --name | --main-ssh | --read | --write)
         [ $# -ge 2 ] || die "нет значения у $1" "$1 needs a value"
         case "$1" in
           --server) server="$2" ;;
           --code) code="$2" ;;
           --name) name="$2" ;;
+          --main-ssh) main_ssh="$2" ;;
           *) allow+=("${1#--}=$2") flags+=("$1" "$2") ;;
         esac
         shift
@@ -424,8 +426,14 @@ install_node() {
     matrix node status | grep -q 'not joined' &&
       die "узел не подключён: добавьте --server и --code" "not joined yet: add --server and --code"
   fi
-  start_node_service
+  if [ -n "$main_ssh" ]; then
+    matrix node main "$main_ssh" >/dev/null
+  fi
   install_cli source
+  if [ "$foreground" = 1 ]; then
+    PYTHONPATH="$DIR/src" exec "$PYTHON_BIN" -m matrix_alice node run
+  fi
+  start_node_service
 }
 
 remove_node_service() {
@@ -509,8 +517,8 @@ uninstall() {
 }
 
 usage() {
-  t "Использование: ./install.sh [--cli | update | uninstall | --node --server URL --code CODE ...]" \
-    "Usage: ./install.sh [--cli | update | uninstall | --node --server URL --code CODE ...]"
+  t "Использование: ./install.sh [--cli | update | uninstall | --node [--foreground] --server URL --code CODE ...]" \
+    "Usage: ./install.sh [--cli | update | uninstall | --node [--foreground] --server URL --code CODE ...]"
 }
 
 main() {

@@ -77,6 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Matrix Alice: Yandex Station voice assistant backed by OpenCode.",
     )
     parser.add_argument("--env-file", help="load settings from this dotenv file before running")
+    parser.add_argument("--local", action="store_true", help="run locally even on a paired node")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command")
 
@@ -147,6 +148,11 @@ def build_parser() -> argparse.ArgumentParser:
     status = node_sub.add_parser("status", help="show the server and what this device allows")
     status.add_argument("--json", action="store_true", help="emit a JSON object")
 
+    main = node_sub.add_parser("main", help="configure owner commands over SSH to the main Matrix")
+    main_choice = main.add_mutually_exclusive_group()
+    main_choice.add_argument("destination", nargs="?", help="SSH host alias or user@host")
+    main_choice.add_argument("--clear", action="store_true", help="remove the SSH destination")
+
     terminal_commands.register_node(node_sub)
     terminal_commands.register(sub)
     config_commands.register(sub)
@@ -180,6 +186,11 @@ def _run_node(args) -> int:
 
     agent = Agent()
     try:
+        if args.node_action == "main":
+            if args.clear or args.destination:
+                agent.set_main_ssh(args.destination or "")
+            print(agent.main_ssh() or "Main SSH destination is not configured.")
+            return 0
         if args.node_action in ("allow", "deny"):
             found = agent.allow(args.what, args.value, on=args.node_action == "allow")
             print("this device offers: " + ", ".join(found))
@@ -307,7 +318,11 @@ def _run_stats(args) -> int:
 
 def main(argv=None) -> int:
     parser = build_parser()
-    args = parser.parse_args(argv)
+    words = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(words)
+    routed = _route_node_command(args, words, parser)
+    if routed is not None:
+        return routed
 
     previous = {}
     if args.env_file and args.command != "config":
@@ -326,6 +341,38 @@ def main(argv=None) -> int:
     finally:
         for key in previous:
             os.environ.pop(key, None)
+
+
+def _route_node_command(args, words, parser) -> int | None:
+    from .node.agent import Agent
+    from .node.control import LOCAL_NODE_ACTIONS, forward
+
+    if args.local or os.environ.get("MATRIX_CLI_LOCAL") == "1":
+        return None
+    if args.command == "node" and args.node_action in LOCAL_NODE_ACTIONS:
+        return None
+    agent = Agent()
+    try:
+        destination = agent.main_ssh()
+        if not destination and not agent.load().get("server"):
+            return None
+        if args.command is None:
+            parser.print_help()
+            return 0
+        if not destination:
+            print("error: run `matrix node main USER@HOST` to connect owner commands to the main Matrix",
+                  file=sys.stderr)
+            return 2
+        secret = (
+            (args.command, tuple(getattr(args, "words", [])[:1])) in {
+                ("providers", ("key",)), ("ext", ("secret",)), ("events", ("token",)),
+            }
+            or (args.command == "config" and args.config_action == "set" and not args.stdin)
+        )
+        return forward(destination, words, tty=secret)
+    except (OSError, ValueError, AttributeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
 
 def _dispatch(args, parser) -> int:

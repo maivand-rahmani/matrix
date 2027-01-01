@@ -14,6 +14,31 @@ matrix node --help
 
 For an existing Docker checkout, run `./install.sh --cli` to install the launcher without restarting the server. Run `./install.sh` if the server still needs a CLI token. The launcher connects to the existing Compose service from any directory. Use `matrix update` to check the checkout and `matrix update --apply` to update and rebuild it.
 
+## Run only a node
+
+On a secondary Linux or macOS machine, use a checkout with Python 3.10+ and run:
+
+```bash
+./install.sh --node --foreground --server https://YOUR-MATRIX-SERVER --code PAIRING_CODE
+```
+
+Get the pairing code with `matrix node pair` on the main server and approve the device there with `matrix node approve NAME`. The secondary computer runs the Python node directly and needs no Docker. Press `Ctrl+C` to stop it. To start the paired node again, use `matrix node run`. For automatic startup, run the node installer without `--foreground`.
+
+### Use the main Matrix from a node
+
+If you have owner SSH access to the primary machine, tell the node which SSH account should run owner commands:
+
+```bash
+matrix node main owner@matrix-main
+matrix status
+matrix screen today --json
+matrix node list --json
+```
+
+You can save the same SSH destination during setup with `--main-ssh owner@matrix-main`. Use a host or alias from your SSH configuration. The main machine needs a working `matrix` command for that account. For a native main server, pass its environment file as needed, for example `matrix --env-file /path/on/main/.env runtime status`.
+
+The pairing code registers a worker. SSH authorizes operator commands separately. Worker lifecycle commands such as `node run`, `node status`, and `node allow` work on the local device. Other commands run on the main machine once SSH is configured. Use `matrix --local COMMAND` when you specifically want to run a command on this device.
+
 ## Native setup on Linux, macOS, and Windows
 
 With [pipx](https://pipx.pypa.io/) installed, run these from the repository directory to install the command for your user:
