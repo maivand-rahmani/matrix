@@ -53,7 +53,7 @@ pub fn cmd_block(label: str, code: str, mut v: web.View<()>) {
             v.span(class: "cmd__label") { v => v.text(label) }
             v.copy_button(code, "COPY", done: "COPIED", class: "cmd__copy")
         }
-        v.pre(class: "cmd__pre") { v =>
+        v.pre(class: "cmd__pre", role: "group", label: label, tab: .Yes) { v =>
             v.code(class: "cmd__code") { v => v.text(code) }
         }
     }

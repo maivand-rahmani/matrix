@@ -15,6 +15,7 @@
   --gov-muted: var(--muted, #a18d92);
   --gov-accent: var(--accent, #c4162e);
   --gov-accent-ink: var(--accent-ink, #fff4f0);
+  --gov-red-text: var(--red-text, #f26a7c);
   --gov-green: var(--green, #56d98d);
   --gov-amber: var(--amber, #e6a84a);
   --gov-mono: var(--mono, "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -260,7 +261,7 @@
 }
 
 .gov__btn.is-current .gov__num {
-  color: var(--gov-accent);
+  color: var(--gov-red-text);
 }
 
 .gov__name {

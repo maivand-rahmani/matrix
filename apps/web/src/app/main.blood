@@ -45,6 +45,7 @@ priv fn add_page<P: shared.lib.page.Page>(
     mut site: web.build.Site,
     p: P,
     ctx: shared.config.PageContext,
+    gpu_url: str,
 ) {
     let meta = shared.lib.page.Page.meta(p)
     let is_404 = meta.route == "/404.html"
@@ -61,6 +62,10 @@ priv fn add_page<P: shared.lib.page.Page>(
             attrs: [("type", "application/ld+json")]
             body: "{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareSourceCode\",\"name\":\"Matrix\",\"description\":\"Self-hosted personal AI agent with a deterministic safety policy\",\"codeRepository\":\"https://github.com/maivand-rahmani/matrix\",\"programmingLanguage\":\"Python\",\"license\":\"https://opensource.org/licenses/MIT\"}"
         })
+        if !gpu_url.is_empty() {
+            more.push(web.Head.Tag.link("modulepreload", gpu_url))
+            more.push(web.Head.Tag.script(gpu_url, true))
+        }
     }
     let head = web.Head {
         title: meta.title
@@ -79,7 +84,7 @@ priv fn add_page<P: shared.lib.page.Page>(
     site.add_page(meta.route, head) { v => shared.lib.page.Page.render(p, ctx, mut v) }
 }
 
-priv const CSS_FILES: [str; 23] = [
+priv const CSS_FILES: [str; 24] = [
     "src/app/styles/base.css",
     "src/app/styles/layout.css",
     "src/shared/ui/ui.css",
@@ -103,16 +108,17 @@ priv const CSS_FILES: [str; 23] = [
     "src/widgets/release-timeline/ui.css",
     "src/widgets/install-protocol/ui.css",
     "src/pages/pages.css",
+    "src/app/styles/depth.css",
 ]
 
 priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
     let args = std.os.args()
     let out_dir = if args.len() > 0u64 { args[0u64].clone() } else { "dist" }
-    let wasm_path = if args.len() > 1u64 { args[1u64].clone() } else { ".build/autonomy.wasm" }
+    let wasm_path = if args.len() > 1u64 { args[1u64].clone() } else { ".build/islands.wasm" }
 
     if !std.sys.Fs.exists(wasm_path)? {
         std.sys.Stdio.eprintln("matrix site: missing wasm island '${wasm_path}'")
-        std.sys.Stdio.eprintln("  build it first: export BLOOD_WASM_LD=/usr/bin/wasm-ld-18 && blood build features.autonomy_governor.bw_call -o .build/autonomy.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full")
+        std.sys.Stdio.eprintln("  build it first: export BLOOD_WASM_LD=/usr/bin/wasm-ld-18 && blood build app.islands.bw_call -o .build/islands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full")
         return false
     }
 
@@ -128,15 +134,18 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
     site.public_dir = "public"
 
     let css_url = site.add_css_bundle("matrix.css", CSS_FILES)?
-    let wasm_url = site.add_island("autonomy-governor", wasm_path)?
+    let gpu_url = site.add_asset("blood-gpu.min.js", "vendor/blood-gpu.min.js")?
+    let wasm_url = site.add_island("hero-stream", wasm_path)?
+    let _ = site.add_island("circulation-reactor", wasm_path)?
+    let _ = site.add_island("autonomy-governor", wasm_path)?
 
-    add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url, wasm_url))
-    add_page(mut site, pages.features_page.Features {}, make_ctx(origin, css_url, wasm_url))
-    add_page(mut site, pages.changelog_page.Changelog {}, make_ctx(origin, css_url, wasm_url))
-    add_page(mut site, pages.install_page.Install {}, make_ctx(origin, css_url, wasm_url))
-    add_page(mut site, pages.not_found_page.NotFound {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url, wasm_url), gpu_url)
+    add_page(mut site, pages.features_page.Features {}, make_ctx(origin, css_url, wasm_url), gpu_url)
+    add_page(mut site, pages.changelog_page.Changelog {}, make_ctx(origin, css_url, wasm_url), gpu_url)
+    add_page(mut site, pages.install_page.Install {}, make_ctx(origin, css_url, wasm_url), gpu_url)
+    add_page(mut site, pages.not_found_page.NotFound {}, make_ctx(origin, css_url, wasm_url), gpu_url)
 
-    site.add_raw("llms.txt", "# Matrix\n\n> A self-hosted personal AI agent with a pulse. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.\n\n## Pages\n\n- / — overview, circulation, the near-future Blood transfusion, live wasm32 autonomy island\n- /features/ — complete capability inventory: 14 groups, 126 entries, six honest states\n- /changelog/ — planned Blood transfusion plus shipped 2.0, 1.x and 1.0 releases\n- /install/ — requirements, installer, manual path, AI-agent prompt, nodes, .env and FAQ\n\n## Facts\n\n- Runtime today: Python 3.10+, Docker Compose, SQLite (WAL), stdlib HTTP server.\n- Sources: https://github.com/maivand-rahmani/matrix\n- Website source: apps/web/ written in Blood 0.0.30 with blood-web; static output built for Vercel.\n- The agent rewrite on Blood is planned, not shipped. Python remains supported until it ships.\n- Safety: confirmation is decided by deterministic code, never by the model; it is a barrier, not a sandbox.\n")
+    site.add_raw("llms.txt", "# Matrix\n\n> A self-hosted personal AI agent with a pulse. Site version ${shared.config.SITE_VERSION}. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.\n\n## Pages\n\n- / — overview, 3D circulation reactor, the near-future Blood transfusion, live WebGL2 hero field, circulating reactor and wasm32 autonomy governor\n- /features/ — complete capability inventory: 14 groups, 126 entries, six honest states\n- /changelog/ — planned Blood transfusion plus shipped site 0.2.0, Matrix 2.0, 1.x and 1.0 releases\n- /install/ — requirements, installer, manual path, AI-agent prompt, nodes, .env and FAQ\n\n## Facts\n\n- Runtime today: Python 3.10+, Docker Compose, SQLite (WAL), stdlib HTTP server.\n- Sources: https://github.com/maivand-rahmani/matrix\n- Website source: apps/web/ written in Blood 0.0.30 with blood-web; three home islands share one wasm32 module and render WebGL2 through Blood-generated GPU command buffers. Static output built for Vercel.\n- The agent rewrite on Blood is planned, not shipped. Python remains supported until it ships.\n- Safety: confirmation is decided by deterministic code, never by the model; it is a barrier, not a sandbox.\n")
     site.add_raw("site.webmanifest", "{\"name\":\"Matrix\",\"short_name\":\"Matrix\",\"description\":\"A personal AI agent with a pulse\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0c0709\",\"theme_color\":\"#c2172f\",\"icons\":[{\"src\":\"/favicon.svg\",\"sizes\":\"any\",\"type\":\"image/svg+xml\"}]}\n")
 
     let rep = site.build()?

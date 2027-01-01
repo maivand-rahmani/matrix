@@ -35,10 +35,10 @@ color-scheme: dark;
 :root[data-theme="plasma"] {
 color-scheme: light;
 --surface: #fbf6ef; --surface-2: #f2e6d9; --line: #dcc8b8;
---ink: #2a1117; --muted: #77595e; --accent: #b3122c; --accent-ink: #fff6f1;
---green: #1a7046; --amber: #8a5510;
+--ink: #2a1117; --muted: #5a3d43; --accent: #b3122c; --accent-ink: #fff6f1;
+--green: #0d5636; --amber: #6f420a;
 --bg: #f3e9dd; --line-strong: #bfa595; --ink-soft: #4f3238; --ink-strong: #1a090d;
---faint: #795e63; --accent-deep: #7d0a1c; --accent-hot: #d21f3c; --red-text: #a80f27; --bone: #6a4530;
+--faint: #62464c; --accent-deep: #7d0a1c; --accent-hot: #d21f3c; --red-text: #8b0a1e; --bone: #6a4530;
 --bag-glass: #f2e2d4; --bag-edge: rgb(80 30 38 / 0.42); --bag-port: #5a3d44;
 --bag-pane: radial-gradient(closest-side, rgb(179 18 44 / 0.13), transparent 74%), linear-gradient(180deg, rgb(255 255 255 / 0.55), transparent);
 --atmo-1: rgb(179 18 44 / 0.1); --atmo-2: rgb(196 128 60 / 0.16); --atmo-3: rgb(179 18 44 / 0.08);

@@ -1,0 +1,445 @@
+/// Home circulation island: five-chamber 3D reactor + always-visible chamber cards.
+///
+/// SSR ships every chamber card, stat and the CSS 3D fallback ring. On hydration a
+/// WebGL2 command buffer renders an orbiting five-orb schematic that highlights the
+/// selected chamber. Clicking a card selects it in the 3D scene and keyboard users
+/// get the same state through native pressed buttons.
+namespace widgets.circulation.island
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Props {
+    pub revision: i64 = 2i64
+}
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct State {
+    pub active: u64 = 0u64
+    pub time: f32 = 0.0
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+    pub dpr: f32 = 1.0
+    pub px: f32 = 0.0
+    pub py: f32 = 0.0
+    pub visible: bool = false
+    pub reduced: bool = false
+    pub lost: bool = false
+    pub ready: bool = false
+    pub live: bool = false
+    pub still_done: bool = false
+}
+
+pub enum Msg {
+    Select(u64)
+    Frame(web.FrameEvent)
+    Resize(web.ResizeEvent)
+    Move(f32, f32)
+    Leave
+    Intersect(web.IntersectEvent)
+    Reduced(bool)
+    Context(web.GpuContextEvent)
+}
+
+pub fn init(move _p: Props) -> State {
+    State {}
+}
+
+pub fn mount(mut s: State, env: web.Env, mut _cmds: web.Cmds<Msg>) {
+    s.reduced = match env.motion {
+        .Full => false,
+        _ => true,
+    }
+}
+
+pub fn listen(s: State, mut sub: web.Subs<Msg>) {
+    sub.resize("circ-size", .Select(".circ__stage"), { e => .Resize(e) })
+    sub.intersect("circ-view", .Select("#circulation-section"), { e => .Intersect(e) })
+    sub.media("(prefers-reduced-motion: reduce)") { on => .Reduced(on) }
+    sub.gpu_context { move ev => .Context(ev) }
+    if s.visible && !s.lost && (!s.reduced || !s.still_done) {
+        sub.animation_frame { f => .Frame(f) }
+    }
+}
+
+// ── GPU shader ───────────────────────────────────────────────────────────────
+
+priv const CIRC_FRAG: str = r#"#version 300 es
+precision highp float;
+out vec4 fragColor;
+uniform float u_time;
+uniform vec2 u_res;
+uniform vec2 u_pointer;
+uniform float u_active;
+
+const float TAU = 6.28318530718;
+
+vec3 palette(float idx) {
+    if (idx < 0.5) return vec3(0.86, 0.10, 0.18);
+    if (idx < 1.5) return vec3(0.97, 0.32, 0.40);
+    if (idx < 2.5) return vec3(0.98, 0.11, 0.15);
+    if (idx < 3.5) return vec3(0.86, 0.43, 0.34);
+    return vec3(0.64, 0.17, 0.35);
+}
+
+vec3 orbCenter(float fi) {
+    float a = fi * TAU / 5.0 + u_time * 0.16;
+    return vec3(cos(a) * 1.32, sin(a * 2.0 + u_time * 0.25) * 0.18, sin(a) * 1.32);
+}
+
+float orbRadius(float fi) {
+    float pulse = 0.5 + 0.5 * sin(u_time * 2.4);
+    float act = step(abs(fi - u_active), 0.5);
+    return 0.33 + act * (0.10 + 0.025 * pulse);
+}
+
+vec2 projectPoint(vec3 pt, vec3 ro, vec3 fw, vec3 rt, vec3 up, float focal) {
+    vec3 d = pt - ro;
+    float z = max(dot(d, fw), 0.15);
+    return focal * vec2(dot(d, rt), dot(d, up)) / z;
+}
+
+void addGlow(inout vec3 pre, inout float a, vec3 col, float g) {
+    float w = clamp(g, 0.0, 1.0) * (1.0 - a);
+    pre += col * w;
+    a += w;
+}
+
+void main() {
+    vec2 p = (gl_FragCoord.xy - 0.5 * u_res) / u_res.y * 2.0;
+
+    // Gentle camera orbit; pointer shifts azimuth and elevation.
+    float az = 0.42 * u_pointer.x + sin(u_time * 0.06) * 0.12;
+    float el = 0.46 + 0.10 * u_pointer.y;
+    float camDist = 4.9;
+    vec3 ro = vec3(sin(az) * camDist, el * 2.55, cos(az) * camDist);
+    vec3 fw = normalize(-ro);
+    vec3 rt = normalize(cross(fw, vec3(0.0, 1.0, 0.0)));
+    vec3 up = cross(rt, fw);
+    float focal = 1.9;
+    vec3 rd = normalize(fw * focal + rt * p.x + up * p.y);
+
+    vec3 pre = vec3(0.0);
+    float a = 0.0;
+
+    float rcore = length(p);
+    addGlow(pre, a, vec3(0.55, 0.03, 0.08), exp(-rcore * rcore * 1.4) * 0.34);
+    float sweep = 0.5 + 0.5 * sin(u_time * 0.6);
+    float ringD = abs(length(p * vec2(1.0, 1.25)) - (0.62 + 0.09 * sweep));
+    addGlow(pre, a, vec3(0.85, 0.16, 0.22), exp(-ringD * 60.0) * 0.20);
+
+    // Nearest sphere hit among the five chambers.
+    float bestT = 1e9;
+    float hitIdx = -1.0;
+    vec3 hitCenter = vec3(0.0);
+    for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        vec3 c = orbCenter(fi);
+        float rad = orbRadius(fi);
+        vec3 oc = ro - c;
+        float b = dot(oc, rd);
+        float cc = dot(oc, oc) - rad * rad;
+        float h = b * b - cc;
+        if (h > 0.0) {
+            float t = -b - sqrt(h);
+            if (t > 0.0 && t < bestT) {
+                bestT = t;
+                hitIdx = fi;
+                hitCenter = c;
+            }
+        }
+    }
+
+    // Halos, vessel loop, moving droplets.
+    for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        float fn = float(i + 1);
+        vec3 c1 = orbCenter(fi);
+        vec3 c2 = orbCenter(fn);
+        vec2 q1 = projectPoint(c1, ro, fw, rt, up, focal);
+        vec2 q2 = projectPoint(c2, ro, fw, rt, up, focal);
+        float z1 = max(dot(c1 - ro, fw), 0.15);
+        float rs = focal * orbRadius(fi) / z1;
+        float depthFade = clamp(1.28 - z1 * 0.07, 0.55, 1.0);
+
+        float hd = max(length(p - q1) - rs, 0.0);
+        addGlow(pre, a, palette(fi), exp(-hd * 9.5) * 0.22 * depthFade);
+
+        vec2 pa = p - q1;
+        vec2 ba = q2 - q1;
+        float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+        float dseg = length(pa - ba * hh);
+        float flow = 0.55 + 0.45 * sin(u_time * 1.4 + fi * 1.7);
+        float line = exp(-dseg * 120.0) * 0.48 + exp(-dseg * 26.0) * 0.07;
+        float dropAt = fract(u_time * 0.32 + fi * 0.2);
+        float dd = length(p - mix(q1, q2, dropAt));
+        float droplet = exp(-dd * 105.0) * 0.50;
+        vec3 vc = mix(palette(fi), palette(mod(fi + 1.0, 5.0)), 0.5);
+        addGlow(pre, a, vc, (line * flow + droplet) * depthFade * 0.85);
+    }
+
+    // Orbit ring around the selected chamber.
+    vec3 ac = orbCenter(u_active);
+    vec3 da = ac - ro;
+    float azd = max(dot(da, fw), 0.15);
+    vec2 aq = focal * vec2(dot(da, rt), dot(da, up)) / azd;
+    float ars = focal * orbRadius(u_active) / azd;
+    vec2 rp = p - aq;
+    float ell = length(vec2(rp.x, rp.y / 0.36)) - (ars * 1.72);
+    float ring = exp(-abs(ell) * 85.0) * 0.68 + exp(-abs(ell) * 22.0) * 0.11;
+    addGlow(pre, a, palette(u_active), ring * (0.72 + 0.28 * sin(u_time * 2.0)));
+
+    // Shade the nearest orb over the glow field.
+    if (hitIdx >= 0.0) {
+        vec3 hp = ro + rd * bestT;
+        vec3 N = normalize(hp - hitCenter);
+        vec3 V = -rd;
+        vec3 L1 = normalize(vec3(0.55, 0.85, 0.65));
+        vec3 L2 = normalize(vec3(-0.65, 0.15, 0.45));
+        float ndl = clamp(dot(N, L1), 0.0, 1.0);
+        float ndl2 = clamp(dot(N, L2), 0.0, 1.0);
+        float ndv = clamp(dot(N, V), 0.0, 1.0);
+        float fres = pow(1.0 - ndv, 2.2);
+        float spec = pow(clamp(dot(N, normalize(L1 + V)), 0.0, 1.0), 28.0);
+        float isAct = step(abs(hitIdx - u_active), 0.5);
+        float pulse = 0.55 + 0.45 * sin(u_time * 2.2);
+        vec3 base = palette(hitIdx);
+        vec3 local = hp - hitCenter;
+        float swirl = 0.5 + 0.5 * sin(local.y * 19.0 + local.x * 9.0 + u_time * 1.8 + hitIdx * 2.0);
+        vec3 lit = base * 0.18;
+        lit += base * ndl * (0.95 + 0.20 * isAct);
+        lit += base * ndl2 * 0.18;
+        lit += base * swirl * (0.25 + 0.35 * isAct);
+        lit += vec3(1.0, 0.58, 0.60) * fres * (0.55 + 0.40 * isAct);
+        lit += vec3(1.0, 0.90, 0.88) * spec * (0.55 + 0.45 * isAct);
+        lit += base * isAct * pulse * 0.20;
+        float depth = clamp((bestT - 3.4) / 4.5, 0.0, 1.0);
+        lit = mix(lit, vec3(0.10, 0.012, 0.022), depth * 0.42);
+        lit = min(lit, vec3(1.0));
+        pre = lit * 0.985 + pre * 0.015;
+        a = 0.985 + a * 0.015;
+    }
+
+    float outA = clamp(a, 0.0, 1.0);
+    fragColor = vec4(min(pre, vec3(outA)), outA);
+}
+"#
+
+priv fn active_f(active: u64) -> f32 {
+    if active == 0u64 { 0.0 }
+    else if active == 1u64 { 1.0 }
+    else if active == 2u64 { 2.0 }
+    else if active == 3u64 { 3.0 }
+    else { 4.0 }
+}
+
+priv fn paint(mut s: State, mut c: web.Cmds<Msg>) {
+    if s.width < 1.0 || s.height < 1.0 || s.lost || !s.visible { return }
+    let g = web.GpuBuffer.new()
+    if !s.ready {
+        g.create_frag_program(1u32, CIRC_FRAG)
+        s.ready = true
+    }
+    let dpr = if s.dpr > 1.35 { 1.35 } else if s.dpr < 0.75 { 0.75 } else { s.dpr }
+    g.resize(s.width, s.height, dpr)
+    g.set_blend(web.GPU_BLEND_NONE)
+    g.clear_color(0.0, 0.0, 0.0, 0.0)
+    g.use_program(1u32)
+    g.uniform_1f("u_time", s.time)
+    g.uniform_2f("u_res", s.width * dpr, s.height * dpr)
+    g.uniform_2f("u_pointer", s.px, s.py)
+    g.uniform_1f("u_active", active_f(s.active))
+    g.draw_fullscreen()
+    c.gpu("#circulation-canvas", g.to_vec())
+    s.live = true
+}
+
+pub fn on(mut s: State, move msg: Msg, mut c: web.Cmds<Msg>) {
+    match move msg {
+        .Select(pick) => {
+            let next = if pick > 4u64 { 4u64 } else { pick }
+            if next != s.active {
+                s.active = next
+                s.still_done = false
+                if s.visible && !s.lost && s.width > 1.0 && s.height > 1.0 {
+                    paint(mut s, mut c)
+                    if s.reduced && s.live { s.still_done = true }
+                }
+            }
+        },
+        .Frame(f) => {
+            let was_live = s.live
+            if s.visible && !s.lost {
+                let dt = if f.dt_ms > 100.0 { 0.1 } else if f.dt_ms < 0.0 { 0.0 } else { f.dt_ms / 1000.0 }
+                s.time += dt
+                paint(mut s, mut c)
+                if s.reduced { s.still_done = true }
+            }
+            if was_live || !s.live { c.skip_draw() }
+        },
+        .Resize(e) => {
+            if e.width != s.width || e.height != s.height || e.dpr != s.dpr {
+                s.width = e.width
+                s.height = e.height
+                s.dpr = e.dpr
+                s.still_done = false
+            }
+        },
+        .Move(nx, ny) => {
+            let dx = std.f32.abs(nx - s.px)
+            let dy = std.f32.abs(ny - s.py)
+            if dx > 0.006 || dy > 0.006 {
+                s.px = std.f32.clamp(nx, -1.0, 1.0)
+                s.py = std.f32.clamp(ny, -1.0, 1.0)
+            }
+            c.skip_draw()
+        },
+        .Leave => {
+            s.px = 0.0
+            s.py = 0.0
+            c.skip_draw()
+        },
+        .Intersect(e) => {
+            if s.visible != e.visible {
+                s.visible = e.visible
+                if e.visible { s.still_done = false }
+            }
+        },
+        .Reduced(on) => {
+            if s.reduced != on {
+                s.reduced = on
+                s.still_done = false
+            }
+        },
+        .Context(ev) => {
+            s.ready = false
+            s.lost = ev.lost
+            s.still_done = false
+        },
+    }
+}
+
+// ── SSR / hydrated view ─────────────────────────────────────────────────────
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    let entries = entities.feature.item_count()
+    let groups = entities.feature.group_count()
+    let stats: [(str, str, str); 4] = [
+        ("04", "autonomy levels", "off · observe · assist · act"),
+        ("02", "voice surfaces", "Telegram and Alice, one memory"),
+        ("01", "SQLite file", "memory, goals, events and settings"),
+        ("${shared.ui.kit.pad2(groups)}", "capability groups", "${entries} catalogued entries"),
+    ]
+    let stages: [(str, str, str, str, str); 5] = [
+        ("VEINS", "Channels", "Telegram, Alice, CLI, HTTP API and workspace skills. Every way in lands in the same memory.", "/features/#channels", "See channels"),
+        ("CORTEX", "Brain & models", "A shared tool loop, role-routed providers, fast direct answers and fallbacks when a provider drops.", "/features/#brain", "See brain"),
+        ("HEART", "Memory & safety", "Typed memories with provenance. A deterministic policy decides what may run — never the model.", "/features/#safety", "See safety"),
+        ("HANDS", "Nodes, tools & extensions", "Pair another computer, add MCP servers or external tools; every permission is granted locally on the device.", "/features/#nodes", "See nodes"),
+        ("MARROW", "Autonomy & events", "Goals, a durable event queue, schedules and a watch routine keep working between messages.", "/features/#autonomy", "See autonomy"),
+    ]
+    let (aname, atitle, _anote, _ahref, _alink) = stages[s.active]
+
+    v.section(class: "band circulation") { v =>
+        if s.live { v.class("is-live") }
+        v.attr("id", "circulation-section")
+        v.div(class: "wrap") { v =>
+            v.header(class: "section-head") { v =>
+                v.p(class: "eyebrow") { v =>
+                    v.span(class: "eyebrow__dot", decorative: true) { _v => }
+                    v.text("CIRCULATION")
+                }
+                v.h2(class: "section-title") { v =>
+                    v.text("One agent, ")
+                    v.em(class: "section-title__accent") { v => v.text("five chambers.") }
+                }
+                v.p(class: "section-lead") { v =>
+                    v.text("Matrix is not a chat wrapper with a few plugins. It is a closed loop: senses, memory, judgement, hands and long-lived intent, all on hardware you control.")
+                }
+            }
+
+            v.div(class: "stats") { v =>
+                for i in 0..4u64 {
+                    v.el("article", class: "stat") { v =>
+                        v.cls_text("span", "stat__num", stats[i].0)
+                        v.cls_text("span", "stat__label", stats[i].1)
+                        v.cls_text("p", "stat__note", stats[i].2)
+                    }
+                }
+            }
+
+            v.div(class: "circ__stage") { v =>
+                v.on(web.POINTER_MOVE) { e =>
+                    if e.width > 1.0 && e.height > 1.0 {
+                        .Some(.Move((e.local_x / e.width) * 2.0 - 1.0, 1.0 - (e.local_y / e.height) * 2.0))
+                    } else {
+                        .None
+                    }
+                }
+                v.on(web.POINTER_LEAVE) { _e => .Some(.Leave) }
+
+                v.div(class: "circ__fallback", decorative: true) { v =>
+                    v.div(class: "circ__ring") { v =>
+                        v.span(class: "circ__orb circ__orb--0") { _v => }
+                        v.span(class: "circ__orb circ__orb--1") { _v => }
+                        v.span(class: "circ__orb circ__orb--2") { _v => }
+                        v.span(class: "circ__orb circ__orb--3") { _v => }
+                        v.span(class: "circ__orb circ__orb--4") { _v => }
+                        v.span(class: "circ__core") { _v => }
+                    }
+                }
+                v.el("canvas", id: "circulation-canvas", class: "circ__canvas") { v =>
+                    v.attr("width", "1000")
+                    v.attr("height", "640")
+                    v.attr("aria-hidden", "true")
+                }
+
+                v.div(class: "circ__hud circ__hud--top", decorative: true) { v =>
+                    v.span(class: "circ__tag") { v => v.text("CIRCULATION REACTOR") }
+                    v.span(class: "circ__mode") { v =>
+                        v.span(class: "circ__mode-live") { v => v.text("LIVE · WEBGL2 · WASM32") }
+                        v.span(class: "circ__mode-fallback") { v => v.text("CSS 3D RING · SSR") }
+                    }
+                }
+                v.div(class: "circ__hud circ__hud--bottom") { v =>
+                    v.p(class: "circ__readout") { v =>
+                        v.attr("aria-live", "polite")
+                        v.attr("aria-atomic", "true")
+                        v.cls_text("span", "circ__readout-num", shared.ui.kit.pad2(s.active + 1u64))
+                        v.span(class: "circ__readout-body") { v =>
+                            v.cls_text("strong", "circ__readout-name", aname)
+                            v.cls_text("span", "circ__readout-title", atitle)
+                        }
+                    }
+                    v.span(class: "circ__hint", decorative: true) { v => v.text("POINTER ORBITS · CLICK A CHAMBER") }
+                }
+                v.span(class: "circ__scan", decorative: true) { _v => }
+            }
+
+            v.ol(class: "flow") { v =>
+                for i in 0u64..5u64 {
+                    let (name, title, note, href, link_label) = stages[i]
+                    v.li(class: "flow__step") { v =>
+                        if s.active == i { v.class("is-active") }
+                        v.el("button", class: "flow__pick") { v =>
+                            v.attr("type", "button")
+                            v.attr("aria-pressed", if s.active == i { "true" } else { "false" })
+                            v.on_click(.Select(i))
+                            v.span(class: "flow__head") { v =>
+                                v.cls_text("span", "flow__num", shared.ui.kit.pad2(i + 1u64))
+                                v.cls_text("span", "flow__name", name)
+                            }
+                            v.cls_text("span", "flow__title", title)
+                            v.cls_text("span", "flow__note", note)
+                        }
+                        v.link(href, class: "flow__link") { v =>
+                            v.text(link_label)
+                            v.span(class: "flow__link-mark", decorative: true) { v => v.text("↗") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn app() -> web.App<State, Msg, Props> {
+    web.App.from("circulation-reactor", init, draw, on).on_mount(mount).listen(listen)
+}

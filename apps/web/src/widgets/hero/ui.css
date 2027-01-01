@@ -1,24 +1,145 @@
-/* widget: hero — editorial opening + specimen card (blood bag + ECG) */
+/* widget: hero — editorial opening, WebGL2 erythrocyte field, 3D specimen card */
 
-.hero { position: relative; padding-top: clamp(44px, 6vw, 88px); padding-bottom: clamp(46px, 6vw, 92px) }
-.hero__grid { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: clamp(32px, 5vw, 76px); align-items: center }
+.hero {
+position: relative; isolation: isolate; overflow: clip; perspective: 1600px;
+padding-top: clamp(46px, 6.2vw, 92px); padding-bottom: clamp(44px, 5.6vw, 84px) }
+
+/* ── full-bleed lab field: fixed container, canvas never affects layout ───── */
+.hero__field {
+position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+contain: layout paint style;
+background:
+radial-gradient(58% 70% at 78% 32%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 68%),
+radial-gradient(44% 58% at 8% 18%, color-mix(in srgb, var(--accent-deep) 22%, transparent), transparent 70%) }
+.hero__field::before {
+content: ""; position: absolute; inset: 0; z-index: 0;
+background:
+linear-gradient(var(--grid-line) 1px, transparent 1px),
+linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+background-size: 68px 68px;
+-webkit-mask-image: radial-gradient(72% 80% at 62% 44%, #000 12%, transparent 78%);
+mask-image: radial-gradient(72% 80% at 62% 44%, #000 12%, transparent 78%) }
+.hero__field::after {
+content: ""; position: absolute; left: -6%; right: -6%; bottom: -32%; height: 58%; z-index: 0; opacity: .55;
+border-radius: 50%;
+border-top: 1px solid var(--accent-line);
+background:
+repeating-linear-gradient(90deg, transparent 0 71px, var(--grid-line) 71px 72px),
+repeating-linear-gradient(0deg, transparent 0 71px, var(--grid-line) 71px 72px);
+transform: perspective(700px) rotateX(66deg);
+-webkit-mask-image: linear-gradient(180deg, #000, transparent 72%);
+mask-image: linear-gradient(180deg, #000, transparent 72%) }
+.hero__canvas {
+position: absolute; inset: 0; z-index: 2; display: block; width: 100%; height: 100%;
+opacity: 0; pointer-events: none;
+transition: opacity .9s var(--ease) }
+.hero.is-live:not(:has(.hero__canvas[data-bw-gpu="none"])) .hero__canvas { opacity: 1 }
+.hero:has(.hero__canvas[data-bw-gpu="none"]) .hero__canvas { opacity: 0 }
+
+.hero__orb { position: absolute; z-index: 0; border-radius: 50%; filter: blur(6px); opacity: .9; transition: opacity .8s var(--ease) }
+.hero__orb--a {
+right: -12%; top: 2%; width: min(56vw, 760px); aspect-ratio: 1;
+background: radial-gradient(circle at 42% 40%, rgb(255 94 108 / .42), rgb(224 49 74 / .22) 34%, rgb(140 10 30 / .12) 56%, transparent 70%);
+animation: hero-orb-a 19s ease-in-out infinite alternate }
+.hero__orb--b {
+left: -14%; bottom: -16%; width: min(46vw, 600px); aspect-ratio: 1;
+background: radial-gradient(circle at 55% 45%, rgb(196 22 46 / .24), rgb(110 8 24 / .12) 46%, transparent 70%);
+animation: hero-orb-b 23s ease-in-out infinite alternate }
+.hero.is-live:not(:has(.hero__canvas[data-bw-gpu="none"])) .hero__orb { opacity: .45 }
+
+.hero__cell {
+position: absolute; z-index: 1; aspect-ratio: 1; border-radius: 50%; opacity: .72;
+background: radial-gradient(circle at 36% 30%, #ff8c94 0%, #e0314a 24%, #a30f27 52%, #4a0610 82%);
+box-shadow: inset 0 0 0 1px rgb(255 196 196 / .24), inset 0 0 18px rgb(50 0 8 / .5), 0 18px 36px rgb(0 0 0 / .34);
+transition: opacity .7s var(--ease) }
+.hero__cell::after {
+content: ""; position: absolute; inset: 21%; border-radius: 50%;
+background: radial-gradient(circle at 50% 46%, rgb(42 2 10 / .74), rgb(120 12 27 / .42) 54%, transparent 72%);
+box-shadow: inset 0 3px 8px rgb(40 0 8 / .55) }
+.hero__cell--a { width: clamp(42px, 5.4vw, 78px); right: 8%; top: 14%; animation: hero-drift-a 17s ease-in-out infinite alternate }
+.hero__cell--b { width: clamp(26px, 3.2vw, 46px); right: 34%; top: 62%; animation: hero-drift-b 13s ease-in-out infinite alternate; opacity: .55 }
+.hero__cell--c { width: clamp(30px, 3.8vw, 54px); left: 44%; top: 12%; animation: hero-drift-c 21s ease-in-out infinite alternate; opacity: .5 }
+.hero__cell--d { width: clamp(18px, 2.1vw, 30px); right: 18%; bottom: 10%; animation: hero-drift-a 15s ease-in-out infinite alternate-reverse; opacity: .44 }
+.hero.is-live:not(:has(.hero__canvas[data-bw-gpu="none"])) .hero__cell { opacity: 0 }
+
+.hero__vein { position: absolute; z-index: 0; border-radius: 50%; pointer-events: none; opacity: .55; transition: opacity .8s var(--ease) }
+.hero__vein--a { right: -16%; top: -34%; width: min(76vw, 1020px); aspect-ratio: 1; border: 1px solid var(--accent-line); border-left-color: transparent; border-bottom-color: transparent; transform: rotate(18deg) }
+.hero__vein--b { right: -4%; top: -8%; width: min(56vw, 760px); aspect-ratio: 1; border: 1px dashed rgb(224 49 74 / .22); transform: rotate(-24deg); animation: hero-vein-turn 64s linear infinite }
+.hero.is-live:not(:has(.hero__canvas[data-bw-gpu="none"])) .hero__vein { opacity: .26 }
+
+.hero__beam {
+position: absolute; z-index: 1; top: -36%; right: 2%; width: 34%; height: 172%;
+background: linear-gradient(90deg, transparent, rgb(255 106 120 / .09) 38%, rgb(255 196 196 / .05) 52%, transparent);
+transform: rotate(23deg) translateZ(0); filter: blur(14px); opacity: .9;
+transition: opacity .8s var(--ease) }
+.hero.is-live:not(:has(.hero__canvas[data-bw-gpu="none"])) .hero__beam { opacity: .5 }
+
+/* ── layout ───────────────────────────────────────────────────────────────── */
+.hero__grid {
+position: relative; z-index: 2; display: grid;
+grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+gap: clamp(32px, 5vw, 76px); align-items: center }
 .hero__copy { min-width: 0 }
-.hero__kicker { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px; font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .16em; line-height: 1.5; text-transform: uppercase; color: var(--muted) }
-.hero__kicker-mark { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent-hot) }
+.hero__kicker {
+display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px;
+font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .16em; line-height: 1.5;
+text-transform: uppercase; color: var(--muted) }
+.hero__kicker-mark { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent-hot); box-shadow: 0 0 12px rgb(224 49 74 / .8) }
 .hero__kicker-mark::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--accent-hot); animation: pulse-ring 2.4s cubic-bezier(.2, .6, .3, 1) infinite }
-.hero__title { margin: 0 0 24px; font-family: var(--serif); font-size: clamp(3rem, 7.2vw, 6.5rem); font-weight: 500; line-height: .93; letter-spacing: -.028em; color: var(--ink); text-wrap: balance }
-.hero__accent { display: block; font-style: italic; font-weight: 500; color: var(--red-text) }
+.hero__title {
+margin: 0 0 24px; font-family: var(--serif); font-size: clamp(3.15rem, 7.4vw, 6.8rem);
+font-weight: 500; line-height: .92; letter-spacing: -.032em; color: var(--ink); text-wrap: balance;
+text-shadow: 0 1px 0 rgb(255 255 255 / .04), 0 30px 60px rgb(0 0 0 / .28);
+transform: translateZ(0) }
+.hero__accent {
+display: block; font-style: italic; font-weight: 500; color: var(--red-text);
+text-shadow: 0 0 44px color-mix(in srgb, var(--accent-hot) 38%, transparent), 0 24px 48px rgb(0 0 0 / .24);
+padding-bottom: .08em }
 .hero__lead { margin: 0; max-width: 54ch; font-size: clamp(1.02rem, 1.25vw, 1.16rem); line-height: 1.64; color: var(--ink-soft) }
 .hero__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px }
-.hero__proof { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .13em; line-height: 1.5; text-transform: uppercase; color: var(--muted) }
+.hero__proof {
+display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 36px; padding-top: 18px;
+border-top: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .13em; line-height: 1.5;
+text-transform: uppercase; color: var(--muted) }
 .hero__proof-item { white-space: nowrap }
 .hero__proof-dot { color: var(--accent-hot); font-size: 12px; line-height: 1 }
 .hero__proof-item--live { display: inline-flex; align-items: center; gap: 7px; color: var(--green) }
-.hero__proof-item--live::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green) }
-.specimen { position: relative; isolation: isolate; width: 100%; min-width: 0; padding: clamp(16px, 2vw, 22px); border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(165deg, var(--surface-2), var(--surface) 62%); box-shadow: var(--shadow); transform: rotate(1.1deg); transition: transform .5s var(--ease), border-color .3s }
-.specimen:hover { transform: rotate(0deg) translateY(-2px); border-color: var(--line-strong) }
+.hero__proof-item--live::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green) }
+
+/* ── 3D stage + specimen card ─────────────────────────────────────────────── */
+.hero__stage { position: relative; min-width: 0; perspective: 1500px; perspective-origin: 68% 32% }
+.hero__ghost {
+position: absolute; right: -8%; bottom: -4%; z-index: 0; pointer-events: none; user-select: none; -webkit-user-select: none;
+font-family: var(--serif); font-size: clamp(9rem, 19vw, 17rem); font-weight: 700; line-height: .72; letter-spacing: -.08em;
+color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--accent-hot) 34%, transparent);
+text-shadow: 0 34px 80px rgb(196 22 46 / .14);
+transform: translateZ(-110px) rotate(-7deg); opacity: .9 }
+.specimen-stage { position: relative; z-index: 1; transform-style: preserve-3d }
+.specimen {
+position: relative; isolation: isolate; width: 100%; min-width: 0; padding: clamp(16px, 2vw, 22px);
+border: 1px solid color-mix(in srgb, var(--line-strong) 86%, transparent); border-radius: 7px;
+background:
+radial-gradient(120% 80% at 88% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 58%),
+linear-gradient(158deg, var(--surface-2), var(--surface) 64%);
+box-shadow:
+0 46px 90px rgb(0 0 0 / .5), 0 16px 32px rgb(0 0 0 / .34),
+0 0 0 1px rgb(255 255 255 / .035), inset 0 1px 0 rgb(255 255 255 / .08);
+transform: rotateY(-8deg) rotateX(4.5deg) rotateZ(1.1deg);
+transform-style: preserve-3d;
+transition: transform .75s var(--ease), border-color .35s, box-shadow .55s var(--ease) }
+:root[data-theme="plasma"] .specimen {
+box-shadow: 0 40px 76px rgb(60 20 28 / .2), 0 12px 24px rgb(60 20 28 / .12), 0 0 0 1px rgb(255 255 255 / .7), inset 0 1px 0 rgb(255 255 255 / .8) }
+.specimen:hover {
+transform: rotateY(-1deg) rotateX(1deg) rotateZ(.2deg) translateY(-6px) translateZ(26px);
+border-color: var(--accent-line);
+box-shadow:
+0 58px 110px rgb(0 0 0 / .54), 0 22px 40px rgb(0 0 0 / .36), 0 0 44px color-mix(in srgb, var(--accent) 18%, transparent),
+inset 0 1px 0 rgb(255 255 255 / .1) }
+:root[data-theme="plasma"] .specimen:hover {
+box-shadow: 0 52px 96px rgb(60 20 28 / .24), 0 16px 30px rgb(60 20 28 / .14), 0 0 40px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 1px 0 rgb(255 255 255 / .9) }
 .specimen::before {
-content: ""; position: absolute; inset: -8px; z-index: 2; pointer-events: none; opacity: .85;
+content: ""; position: absolute; inset: -8px; z-index: 3; pointer-events: none; opacity: .9;
 background:
 linear-gradient(var(--accent-hot), var(--accent-hot)) left top / 14px 1px no-repeat,
 linear-gradient(var(--accent-hot), var(--accent-hot)) left top / 1px 14px no-repeat,
@@ -28,14 +149,48 @@ linear-gradient(var(--accent-hot), var(--accent-hot)) left bottom / 14px 1px no-
 linear-gradient(var(--accent-hot), var(--accent-hot)) left bottom / 1px 14px no-repeat,
 linear-gradient(var(--accent-hot), var(--accent-hot)) right bottom / 14px 1px no-repeat,
 linear-gradient(var(--accent-hot), var(--accent-hot)) right bottom / 1px 14px no-repeat }
-.specimen__top { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 11px; border-bottom: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
+.specimen::after {
+content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; border-radius: 6px;
+background: linear-gradient(116deg, rgb(255 255 255 / .09) 0%, transparent 24%, transparent 68%, rgb(255 255 255 / .04) 100%);
+mix-blend-mode: screen }
+.specimen__orbit { position: absolute; z-index: -1; left: 50%; top: 50%; border-radius: 50%; pointer-events: none; transform-style: preserve-3d }
+.specimen__orbit--a {
+width: 126%; aspect-ratio: 1; border: 1px solid color-mix(in srgb, var(--accent-hot) 26%, transparent);
+transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-16deg); animation: hero-orbit-a 26s linear infinite }
+.specimen__orbit--b {
+width: 112%; aspect-ratio: 1; border: 1px dashed color-mix(in srgb, var(--accent) 22%, transparent);
+transform: translate(-50%, -50%) rotateY(64deg) rotateZ(28deg); animation: hero-orbit-b 34s linear infinite }
+.specimen__top {
+display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 11px;
+border-bottom: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 9.5px; font-weight: 600;
+letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
 .specimen__id { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); white-space: nowrap }
 .specimen__id::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50% 50% 50% 0; background: var(--accent-hot); transform: rotate(-45deg) }
-.specimen__code { padding: 3px 7px; border: 1px solid var(--accent-line); border-radius: 2px; background: var(--accent-soft); color: var(--red-text); white-space: nowrap }
+.specimen__code {
+padding: 3px 7px; border: 1px solid var(--accent-line); border-radius: 2px;
+background: var(--accent-soft); color: var(--red-text); white-space: nowrap;
+box-shadow: 0 1px 0 rgb(255 255 255 / .05) }
 .specimen__art { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 14px; align-items: stretch; margin-top: 14px }
-.specimen__bag { position: relative; display: flex; align-items: center; justify-content: center; min-height: 232px; padding: 10px 8px 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: var(--bag-pane) }
-.bag { width: 100%; max-width: 178px; height: auto; overflow: visible; filter: drop-shadow(0 16px 22px rgb(0 0 0 / .42)) }
-:root[data-theme="plasma"] .bag { filter: drop-shadow(0 14px 18px rgb(60 20 28 / .22)) }
+.specimen__bag {
+position: relative; display: flex; align-items: center; justify-content: center; min-height: 232px;
+padding: 10px 8px 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 5px;
+background: var(--bag-pane);
+box-shadow: inset 0 1px 0 rgb(255 255 255 / .05), inset 0 -24px 44px rgb(0 0 0 / .14) }
+.specimen__bag::before {
+content: ""; position: absolute; inset: 7px; pointer-events: none; border-radius: 3px;
+border: 1px solid color-mix(in srgb, var(--accent-line) 42%, transparent);
+-webkit-mask-image: linear-gradient(140deg, #000, transparent 54%);
+mask-image: linear-gradient(140deg, #000, transparent 54%) }
+.specimen__bag-ring {
+position: absolute; left: 50%; top: 47%; width: min(74%, 168px); aspect-ratio: 1; pointer-events: none;
+border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--accent-hot) 34%, transparent);
+transform: translate(-50%, -50%); animation: hero-ring-spin 24s linear infinite }
+.specimen__bag-ring::before {
+content: ""; position: absolute; inset: -13px; border-radius: 50%;
+border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+box-shadow: 0 0 34px color-mix(in srgb, var(--accent-hot) 16%, transparent) inset }
+.bag { position: relative; z-index: 1; width: 100%; max-width: 172px; height: auto; overflow: visible; filter: drop-shadow(0 18px 24px rgb(0 0 0 / .46)) }
+:root[data-theme="plasma"] .bag { filter: drop-shadow(0 16px 20px rgb(60 20 28 / .22)) }
 .bag__port { fill: var(--bag-port) }
 .bag__body { fill: var(--bag-glass) }
 .bag__glass { fill: url(#bagGlass); opacity: .9 }
@@ -55,29 +210,88 @@ linear-gradient(var(--accent-hot), var(--accent-hot)) right bottom / 1px 14px no
 .specimen__monitor { display: flex; flex-direction: column; gap: 10px; min-width: 0 }
 .specimen__monitor-label { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
 .specimen__monitor-label::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: #56d98d; box-shadow: 0 0 8px #56d98d; animation: ecg-blink 1.8s ease-in-out infinite }
-.ecg { width: 100%; height: auto; aspect-ratio: 420 / 84; overflow: hidden; border: 1px solid #2b1d22; border-radius: 3px; background: radial-gradient(120% 150% at 50% 0%, rgb(86 217 141 / .08), transparent 62%), #0b0709; box-shadow: inset 0 0 22px rgb(0 0 0 / .6); color-scheme: dark }
+.ecg {
+width: 100%; height: auto; aspect-ratio: 420 / 84; overflow: hidden; border: 1px solid #2b1d22; border-radius: 3px;
+background: radial-gradient(120% 150% at 50% 0%, rgb(86 217 141 / .08), transparent 62%), #0b0709;
+box-shadow: inset 0 0 22px rgb(0 0 0 / .6), 0 1px 0 rgb(255 255 255 / .04); color-scheme: dark }
 .ecg__grid { fill: none; stroke: #33242a; stroke-width: 1; vector-effect: non-scaling-stroke }
 .ecg__line { fill: none; stroke: #56d98d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 720; stroke-dashoffset: 0; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px rgb(86 217 141 / .55)); animation: ecg-sweep 5.6s linear infinite }
 .ecg__dot { fill: #56d98d; filter: drop-shadow(0 0 6px rgb(86 217 141 / .8)); animation: ecg-blink 1.6s ease-in-out infinite }
 .vitals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 }
-.vital { min-width: 0; padding: 8px 10px 9px; border: 1px solid var(--line); border-radius: 3px; background: linear-gradient(180deg, var(--surface-2), var(--surface)) }
+.vital {
+min-width: 0; padding: 8px 10px 9px; border: 1px solid var(--line); border-radius: 4px;
+background: linear-gradient(180deg, var(--surface-2), var(--surface));
+box-shadow: inset 0 1px 0 rgb(255 255 255 / .04), 0 6px 12px rgb(0 0 0 / .1);
+transition: transform .3s var(--ease), border-color .3s }
+.specimen:hover .vital { border-color: color-mix(in srgb, var(--line-strong) 88%, var(--accent)) }
 .vital__label { display: block; font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
 .vital__value { margin: 4px 0 0; font-family: var(--mono); font-size: 12.5px; font-weight: 500; letter-spacing: .015em; line-height: 1.35; color: var(--ink); white-space: nowrap }
 .vital__value--red { font-weight: 600; color: var(--red-text) }
 .specimen__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: .13em; line-height: 1.5; color: var(--faint) }
+.specimen__tag {
+position: absolute; right: 14px; bottom: -13px; z-index: 5; display: inline-flex; align-items: center; gap: 7px;
+padding: 5px 9px; border: 1px solid var(--accent-line); border-radius: 2px;
+background: var(--bg); color: var(--red-text); font-family: var(--mono); font-size: 8.5px; font-weight: 600;
+letter-spacing: .14em; line-height: 1.3; white-space: nowrap;
+box-shadow: 0 8px 18px rgb(0 0 0 / .4);
+transform: translateZ(34px) }
+.specimen__tag-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: ecg-blink 1.8s ease-in-out infinite }
+
+/* ── bottom HUD strip ─────────────────────────────────────────────────────── */
+.hero__hud {
+position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+gap: 10px 24px; margin-top: clamp(28px, 4vw, 52px); padding-top: 16px;
+border-top: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+font-family: var(--mono); font-size: 9.5px; font-weight: 500; letter-spacing: .13em; line-height: 1.5;
+text-transform: uppercase; color: var(--faint) }
+.hero__hud-item { display: inline-flex; align-items: center; gap: 9px; min-width: 0 }
+.hero__hud-item--live { color: var(--green) }
+.hero__hud-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; animation: ecg-blink 2s ease-in-out infinite }
+.hero__hud-line { display: inline-block; width: 46px; height: 1px; background: linear-gradient(90deg, var(--accent-hot), transparent); animation: hero-hud-line 2.4s ease-in-out infinite }
+
+@keyframes hero-orb-a { from { transform: translate3d(0, 0, 0) scale(1) } to { transform: translate3d(-3%, 4%, 0) scale(1.08) } }
+@keyframes hero-orb-b { from { transform: translate3d(0, 0, 0) scale(1) } to { transform: translate3d(4%, -3%, 0) scale(1.06) } }
+@keyframes hero-drift-a { from { transform: translate3d(0, 0, 0) rotate(-8deg) } to { transform: translate3d(-14px, 20px, 0) rotate(14deg) } }
+@keyframes hero-drift-b { from { transform: translate3d(0, 0, 0) rotate(10deg) } to { transform: translate3d(16px, -16px, 0) rotate(-12deg) } }
+@keyframes hero-drift-c { from { transform: translate3d(0, 0, 0) rotate(4deg) } to { transform: translate3d(-10px, 14px, 0) rotate(-10deg) } }
+@keyframes hero-vein-turn { from { transform: rotate(-24deg) } to { transform: rotate(336deg) } }
+@keyframes hero-orbit-a { from { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(-16deg) } to { transform: translate(-50%, -50%) rotateX(68deg) rotateZ(344deg) } }
+@keyframes hero-orbit-b { from { transform: translate(-50%, -50%) rotateY(64deg) rotateZ(28deg) } to { transform: translate(-50%, -50%) rotateY(64deg) rotateZ(-332deg) } }
+@keyframes hero-ring-spin { from { transform: translate(-50%, -50%) rotate(0deg) } to { transform: translate(-50%, -50%) rotate(360deg) } }
+@keyframes hero-hud-line { 0%, 100% { transform: scaleX(.35); transform-origin: left; opacity: .4 } 50% { transform: scaleX(1); transform-origin: left; opacity: 1 } }
+
 @media (max-width: 1080px) {
 .hero__grid { grid-template-columns: minmax(0, 1fr); gap: clamp(34px, 5vw, 56px) }
+/* stacked layout: keep the WebGL field, orbs and fallback cells below the copy so type stays legible */
+.hero__field {
+-webkit-mask-image: linear-gradient(180deg, transparent 0 51.5%, #000 58.5%);
+mask-image: linear-gradient(180deg, transparent 0 51.5%, #000 58.5%) }
 .hero__title { font-size: clamp(3rem, 9vw, 5.8rem) }
-.specimen { max-width: 620px; margin-inline: auto; transform: rotate(.6deg) }
+.hero__copy { max-width: 760px }
+.hero__stage { max-width: 640px; margin-inline: auto }
+.specimen { transform: rotateY(-4deg) rotateX(2.5deg) rotateZ(.5deg) }
+.hero__ghost { right: -2% }
+.hero__cell--c { left: 68% }
 }
 @media (max-width: 620px) {
-.specimen { transform: none }
-.specimen:hover { transform: translateY(-2px) }
+.specimen, .specimen:hover { transform: none }
+.specimen:hover { translate: 0 -2px }
+.hero__ghost { font-size: clamp(7rem, 34vw, 11rem); right: -12%; bottom: -2% }
+.specimen__tag { right: 10px }
+.hero__hud-item--scroll { display: none }
 }
 @media (max-width: 520px) {
 .specimen__art { grid-template-columns: minmax(0, 1fr) }
 .specimen__bag { min-height: 0; padding: 14px 10px 20px }
-.bag { max-width: 186px }
+.bag { max-width: 178px }
 .hero__proof { gap: 6px 10px; font-size: 9.5px }
 .hero__proof-dot { display: none }
+.hero__stage { perspective: none }
+.hero__hud { font-size: 8.5px; letter-spacing: .1em; gap: 6px 14px }
+.hero__orb--a { width: 90vw; right: -34% }
+.hero__orb--b { width: 80vw; left: -30% }
+.hero__cell--d { display: none }
+}
+@media (prefers-reduced-motion: reduce) {
+.hero__cell, .hero__orb, .hero__vein, .hero__orb, .specimen__orbit, .specimen__bag-ring, .hero__hud-line { animation: none !important }
 }

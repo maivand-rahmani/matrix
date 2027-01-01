@@ -41,9 +41,9 @@ fi
 
 mkdir -p .build
 
-echo "==> building autonomy-governor island (wasm32-unknown-unknown, BLOOD_WASM_LD=$BLOOD_WASM_LD)"
-BLOOD_WASM_LD="$BLOOD_WASM_LD" blood build features.autonomy_governor.bw_call \
-  -o .build/autonomy.wasm \
+echo "==> building shared home islands module (wasm32-unknown-unknown, BLOOD_WASM_LD=$BLOOD_WASM_LD)"
+BLOOD_WASM_LD="$BLOOD_WASM_LD" blood build app.islands.bw_call \
+  -o .build/islands.wasm \
   --emit cdylib \
   --target wasm32-unknown-unknown \
   --opt z --lto full
@@ -52,4 +52,4 @@ echo "==> building static site generator"
 blood build app.main -o .build/site-builder --opt z
 
 echo "==> generating $OUT_DIR/"
-./.build/site-builder "$OUT_DIR" .build/autonomy.wasm
+./.build/site-builder "$OUT_DIR" .build/islands.wasm

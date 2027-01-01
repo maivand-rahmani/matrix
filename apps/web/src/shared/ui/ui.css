@@ -73,6 +73,7 @@ appearance: none; -webkit-appearance: none; transition: background-color .2s, bo
 .cmd__pre {
 margin: 0; padding: 14px 16px 16px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px;
 line-height: 1.65; color: var(--cmd-ink); tab-size: 2; scrollbar-width: thin; scrollbar-color: #3d2a31 transparent }
+.cmd__pre:focus-visible { outline: 2px solid var(--cmd-amber); outline-offset: -3px }
 .cmd__code { padding: 0; border: 0; background: none; font: inherit; color: inherit; white-space: pre }
 .cmd ::selection { background: #c4162e; color: #fff4f0 }
 .inline-code {

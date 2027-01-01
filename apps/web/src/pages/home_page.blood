@@ -16,9 +16,9 @@ impl shared.lib.page.Page for Home {
         v.div(class: "page-shell") { v =>
             widgets.site_header.render("home", false, mut v)
             v.main(class: "site-main", id: "main") { v =>
-                widgets.hero.render(mut v)
+                widgets.hero.render(ctx.wasm_url, mut v)
                 widgets.ticker.render(mut v)
-                widgets.circulation.render(mut v)
+                widgets.circulation.render(ctx.wasm_url, mut v)
                 shared.ui.kit.ooze(mut v)
                 widgets.transfusion.render(mut v)
                 widgets.feature_preview.render(mut v)

@@ -1,59 +1,12 @@
-/// Home section: key numbers and the five-chamber circulation of the agent.
+/// Public home circulation hook: mounts the interactive five-chamber reactor.
 namespace widgets.circulation
 
-pub fn render(mut v: web.View<()>) {
-    let entries = entities.feature.item_count()
-    let groups = entities.feature.group_count()
-    let stats: [(str, str, str); 4] = [
-        ("04", "autonomy levels", "off · observe · assist · act"),
-        ("02", "voice surfaces", "Telegram and Alice, one memory"),
-        ("01", "SQLite file", "memory, goals, events and settings"),
-        ("${shared.ui.kit.pad2(groups)}", "capability groups", "${entries} catalogued entries"),
-    ]
-    let stages: [(str, str, str, str, str); 5] = [
-        ("VEINS", "Channels", "Telegram, Alice, CLI, HTTP API and workspace skills. Every way in lands in the same memory.", "/features/#channels", "See channels"),
-        ("CORTEX", "Brain & models", "A shared tool loop, role-routed providers, fast direct answers and fallbacks when a provider drops.", "/features/#brain", "See brain"),
-        ("HEART", "Memory & safety", "Typed memories with provenance. A deterministic policy decides what may run — never the model.", "/features/#safety", "See safety"),
-        ("HANDS", "Nodes, tools & extensions", "Pair another computer, add MCP servers or external tools; every permission is granted locally on the device.", "/features/#nodes", "See nodes"),
-        ("MARROW", "Autonomy & events", "Goals, a durable event queue, schedules and a watch routine keep working between messages.", "/features/#autonomy", "See autonomy"),
-    ]
-    v.section(class: "band circulation") { v =>
-        v.div(class: "wrap") { v =>
-            shared.ui.kit.section_head_split(
-                shared.ui.kit.SectionHead {
-                    kicker: "CIRCULATION",
-                    title: "One agent,",
-                    accent: "five chambers.",
-                    lead: "Matrix is not a chat wrapper with a few plugins. It is a closed loop: senses, memory, judgement, hands and long-lived intent, all on hardware you control.",
-                },
-                mut v,
-            )
-            v.div(class: "stats") { v =>
-                for i in 0..4u64 {
-                    v.el("article", class: "stat") { v =>
-                        v.span(class: "stat__num") { v => v.text(stats[i].0) }
-                        v.span(class: "stat__label") { v => v.text(stats[i].1) }
-                        v.p(class: "stat__note") { v => v.text(stats[i].2) }
-                    }
-                }
-            }
-            v.ol(class: "flow") { v =>
-                for i in 0..5u64 {
-                    let (name, title, note, href, link_label) = stages[i]
-                    v.li(class: "flow__step") { v =>
-                        v.div(class: "flow__head") { v =>
-                            v.span(class: "flow__num") { v => v.text(shared.ui.kit.pad2(i + 1u64)) }
-                            v.span(class: "flow__name") { v => v.text(name) }
-                        }
-                        v.h3(class: "flow__title") { v => v.text(title) }
-                        v.p(class: "flow__note") { v => v.text(note) }
-                        v.link(href, class: "flow__link") { v =>
-                            v.text(link_label)
-                            v.span(class: "flow__link-mark", decorative: true) { v => v.text("↗") }
-                        }
-                    }
-                }
-            }
-        }
-    }
+pub fn render(wasm_url: str, mut v: web.View<()>) {
+    v.mount(
+        widgets.circulation.island.app(),
+        class: "circ-mount",
+        src: wasm_url,
+        build_id: "1",
+        boot: .Visible,
+    )
 }

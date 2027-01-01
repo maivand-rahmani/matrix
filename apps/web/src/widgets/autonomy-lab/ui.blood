@@ -3,7 +3,7 @@ namespace widgets.autonomy_lab
 
 pub fn render(ctx: shared.config.PageContext, mut v: web.View<()>) {
     let points: [(str, str, str); 3] = [
-        ("01", "Zero-import wasm32", "No npm, no framework runtime, no network imports. Blood compiles the island to a tiny module that hydrates the server HTML in place."),
+        ("01", "Zero-import wasm32", "No npm, no framework runtime, no network imports. Blood compiles the home islands into one tiny module that hydrates the server HTML in place."),
         ("02", "SSR first, JS optional", "The first paint is real HTML from the same draw function, so the panel is readable before — and without — WebAssembly."),
         ("03", "Policy is not the model", "These levels and the taint gate mirror the deterministic rules in core/autonomy and core/brain/policy.py. A model never votes on what is allowed."),
     ]
@@ -14,7 +14,7 @@ pub fn render(ctx: shared.config.PageContext, mut v: web.View<()>) {
                     kicker: "LIVE ISLAND / TIER 2",
                     title: "A governor,",
                     accent: "compiled from Blood.",
-                    lead: "The dial below is not a screenshot. It is a freestanding wasm32 module written in Blood, pre-rendered into this HTML and hydrated in your browser. Click a level; the policy answers.",
+                    lead: "The dial below is not a screenshot. It is one of three home islands compiled from Blood into one wasm32 module, pre-rendered into this HTML and hydrated in your browser. Click a level; the policy answers.",
                 },
                 mut v,
             )
@@ -37,7 +37,7 @@ pub fn render(ctx: shared.config.PageContext, mut v: web.View<()>) {
                         v.p { v =>
                             v.text("Source: ")
                             shared.ui.kit.inline_code("apps/web/src/features/autonomy-governor", mut v)
-                            v.text(" · Tier 2 · one preloaded wasm32 module · no wasm on any other page.")
+                            v.text(" · Tier 2 · one of three home islands sharing one preloaded wasm32 module · no wasm on any other page.")
                         }
                         shared.ui.kit.arrow_link("/features/#autonomy", "Read about the goal engine", mut v)
                     }

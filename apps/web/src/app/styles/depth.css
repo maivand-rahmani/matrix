@@ -1,0 +1,420 @@
+/* depth — 3D layers, extruded chrome, perspective cards and scroll-driven reveals
+   Loaded last: it only adds dimensional depth on top of the FSD slice styles. */
+
+:root {
+--depth-edge: rgb(255 255 255 / .085);
+--depth-edge-strong: rgb(255 255 255 / .16);
+--depth-inset: rgb(255 255 255 / .055);
+--depth-shadow: 0 30px 64px rgb(0 0 0 / .36), 0 8px 18px rgb(0 0 0 / .22);
+--depth-shadow-soft: 0 18px 38px rgb(0 0 0 / .22);
+--depth-ambient: rgb(196 22 46 / .18);
+--depth-ambient-hot: rgb(224 49 74 / .26);
+--depth-plate: linear-gradient(180deg, rgb(255 255 255 / .035), transparent 46%);
+--depth-persp: 1500px }
+
+:root[data-theme="plasma"] {
+--depth-edge: rgb(255 255 255 / .78);
+--depth-edge-strong: rgb(255 255 255 / .95);
+--depth-inset: rgb(255 255 255 / .62);
+--depth-shadow: 0 28px 54px rgb(60 20 28 / .14), 0 7px 16px rgb(60 20 28 / .08);
+--depth-shadow-soft: 0 16px 34px rgb(60 20 28 / .11);
+--depth-ambient: rgb(179 18 44 / .11);
+--depth-ambient-hot: rgb(210 31 60 / .15);
+--depth-plate: linear-gradient(180deg, rgb(255 255 255 / .6), transparent 48%) }
+
+/* always-dark bands keep their own depth calibration */
+.site-foot, .band.transfusion {
+--depth-edge: rgb(255 255 255 / .1);
+--depth-edge-strong: rgb(255 255 255 / .2);
+--depth-inset: rgb(255 255 255 / .07);
+--depth-shadow: 0 32px 70px rgb(0 0 0 / .5), 0 10px 22px rgb(0 0 0 / .34);
+--depth-shadow-soft: 0 20px 42px rgb(0 0 0 / .36);
+--depth-ambient: rgb(196 22 46 / .26);
+--depth-ambient-hot: rgb(224 49 74 / .34);
+--depth-plate: linear-gradient(180deg, rgb(255 255 255 / .06), transparent 46%) }
+
+/* ── ambient perspective floor + vignette behind the whole page ───────────── */
+.page-shell::after {
+content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+background:
+radial-gradient(74% 54% at 50% 108%, var(--depth-ambient), transparent 72%),
+radial-gradient(46% 38% at 92% -8%, var(--depth-ambient-hot), transparent 70%),
+repeating-linear-gradient(0deg, color-mix(in srgb, var(--ink) 2.4%, transparent) 0 1px, transparent 1px 4px);
+opacity: .9 }
+
+/* ── extruded global chrome ───────────────────────────────────────────────── */
+.notice-bar {
+box-shadow: 0 6px 22px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .18), inset 0 -1px 0 rgb(0 0 0 / .2) }
+.site-head {
+box-shadow: 0 12px 30px rgb(0 0 0 / .22), inset 0 -1px 0 var(--depth-inset) }
+.site-head::after {
+content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+background: linear-gradient(90deg, transparent, var(--accent-hot) 16%, var(--accent-line) 44%, transparent 84%);
+opacity: .65 }
+.brand__word { text-shadow: 0 1px 0 var(--depth-inset), 0 8px 18px rgb(0 0 0 / .24) }
+.brand-mark { filter: drop-shadow(0 5px 12px rgb(196 22 46 / .42)) drop-shadow(0 1px 0 rgb(255 255 255 / .16)) }
+.site-nav__link { transition: color .2s, transform .25s var(--ease) }
+.site-nav__link:hover { transform: translateY(-1px) }
+.site-nav__gh {
+box-shadow: inset 0 1px 0 var(--depth-inset), 0 4px 12px rgb(0 0 0 / .16);
+transition: border-color .2s, color .2s, background-color .2s, transform .25s var(--ease), box-shadow .25s }
+.site-nav__gh:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--depth-inset), 0 8px 18px rgb(0 0 0 / .22) }
+.theme-switch { box-shadow: inset 0 2px 5px rgb(0 0 0 / .24), 0 3px 10px rgb(0 0 0 / .14), 0 1px 0 var(--depth-inset) }
+.theme-switch__btn[aria-pressed="true"],
+:root[data-theme="plasma"] .theme-switch__btn[data-bw-value="plasma"] {
+box-shadow: 0 3px 0 -1px var(--accent-deep), 0 6px 14px rgb(196 22 46 / .32), inset 0 1px 0 rgb(255 255 255 / .24) }
+
+.btn { transform: translateZ(0); transition: transform .25s var(--ease), background-color .25s, border-color .25s, color .25s, box-shadow .25s }
+.btn--primary {
+box-shadow: inset 0 1px 0 rgb(255 255 255 / .26), 0 5px 0 -1px var(--accent-deep), 0 16px 30px rgb(196 22 46 / .3) }
+.btn--primary:hover {
+box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), 0 7px 0 -1px var(--accent-deep), 0 22px 38px rgb(196 22 46 / .38) }
+.btn--primary:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 2px 0 -1px var(--accent-deep), 0 8px 16px rgb(196 22 46 / .26) }
+.btn--ghost { box-shadow: inset 0 1px 0 var(--depth-inset), 0 4px 12px rgb(0 0 0 / .12) }
+.btn--ghost:hover { box-shadow: inset 0 1px 0 var(--depth-inset), 0 10px 22px rgb(0 0 0 / .18), 0 0 20px color-mix(in srgb, var(--accent) 12%, transparent) }
+.arrow-link { transition: color .25s, border-color .25s, transform .25s var(--ease) }
+.arrow-link:hover { transform: translateX(2px) }
+
+.cmd {
+border-color: color-mix(in srgb, #4a343c 88%, transparent);
+box-shadow: 0 5px 0 -1px #1a0e12, 0 26px 52px rgb(0 0 0 / .42), 0 8px 18px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .07) }
+:root[data-theme="plasma"] .cmd {
+box-shadow: 0 5px 0 -1px #2c1a1f, 0 16px 34px rgb(60 20 28 / .16), 0 5px 12px rgb(60 20 28 / .09), inset 0 1px 0 rgb(255 255 255 / .07) }
+:root[data-theme="plasma"] .after .cmd {
+box-shadow: 0 4px 0 -1px #2c1a1f, 0 12px 26px rgb(60 20 28 / .14), inset 0 1px 0 rgb(255 255 255 / .06) }
+.cmd__bar { box-shadow: inset 0 -1px 0 rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .05) }
+.cmd__copy { box-shadow: 0 2px 0 -1px #11090c, inset 0 1px 0 rgb(255 255 255 / .08) }
+.cmd__copy:hover { transform: translateY(-1px) }
+.cmd__pre { background: radial-gradient(120% 80% at 100% 0%, rgb(196 22 46 / .06), transparent 58%) }
+.inline-code { box-shadow: inset 0 1px 0 var(--depth-inset), 0 1px 2px rgb(0 0 0 / .12) }
+.tag { box-shadow: inset 0 1px 0 color-mix(in srgb, currentColor 14%, transparent), 0 2px 6px rgb(0 0 0 / .12) }
+
+/* ── masthead: tilted editorial slab with a lit backplane ─────────────────── */
+.masthead { position: relative; isolation: isolate; perspective: 1400px; overflow: clip }
+.masthead::before {
+content: ""; position: absolute; right: -6%; top: 10%; z-index: -1; width: min(46vw, 560px); aspect-ratio: 1;
+border-radius: 50%; pointer-events: none;
+background: radial-gradient(circle at 42% 40%, var(--depth-ambient-hot), var(--depth-ambient) 36%, transparent 68%);
+filter: blur(8px) }
+.masthead__inner { isolation: isolate }
+.masthead__inner::after { text-shadow: 0 0 16px color-mix(in srgb, var(--accent-hot) 50%, transparent) }
+.masthead__index {
+box-shadow: 0 3px 0 -1px var(--accent-deep), 0 8px 18px rgb(0 0 0 / .2), inset 0 1px 0 rgb(255 255 255 / .16);
+transform: translateZ(0) }
+.masthead__title {
+text-shadow: 0 2px 0 var(--depth-inset), 0 22px 44px rgb(0 0 0 / .22);
+transform: rotateX(1.8deg); transform-origin: left bottom }
+.masthead__accent { text-shadow: 0 0 44px color-mix(in srgb, var(--accent-hot) 28%, transparent), 0 18px 36px rgb(0 0 0 / .2) }
+.masthead__foot { position: relative }
+.masthead__meta { text-shadow: 0 1px 0 var(--depth-inset) }
+
+/* ── shared section typography depth ──────────────────────────────────────── */
+.section-head { position: relative }
+.section-title { text-shadow: 0 1px 0 var(--depth-inset), 0 18px 38px rgb(0 0 0 / .2) }
+.section-title__accent { text-shadow: 0 0 38px color-mix(in srgb, var(--accent-hot) 26%, transparent), 0 14px 30px rgb(0 0 0 / .18) }
+.eyebrow { text-shadow: 0 1px 0 var(--depth-inset) }
+
+/* ── section depth beds + floating biconcave cells ────────────────────────── */
+.preview, .chpreview, .lab, .install-cta, .catalog-band, .timeline-band, .protocol { position: relative; isolation: isolate }
+.preview::before, .chpreview::before, .lab::before, .install-cta::before,
+.catalog-band::before, .timeline-band::before, .protocol::before {
+content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: .85;
+background:
+radial-gradient(58% 56% at 100% 0%, var(--depth-ambient), transparent 68%),
+linear-gradient(var(--grid-line) 1px, transparent 1px),
+linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+background-size: auto, 68px 68px, 68px 68px;
+-webkit-mask-image: linear-gradient(180deg, #000, transparent 86%);
+mask-image: linear-gradient(180deg, #000, transparent 86%) }
+.chpreview::before, .timeline-band::before {
+background:
+radial-gradient(54% 60% at 4% 12%, var(--depth-ambient), transparent 68%),
+linear-gradient(var(--grid-line) 1px, transparent 1px),
+linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+background-size: auto, 68px 68px, 68px 68px }
+.install-cta::before, .protocol::before {
+background:
+radial-gradient(54% 60% at 92% 22%, var(--depth-ambient), transparent 68%),
+linear-gradient(var(--grid-line) 1px, transparent 1px),
+linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+background-size: auto, 68px 68px, 68px 68px }
+
+.preview::after, .chpreview::after, .install-cta::after, .lab::after, .catalog-band::after, .timeline-band::after, .protocol::after {
+content: ""; position: absolute; z-index: -1; pointer-events: none; aspect-ratio: 1; border-radius: 50%;
+background:
+radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--accent-hot) 34%, transparent) 0%, color-mix(in srgb, var(--accent) 24%, transparent) 42%, color-mix(in srgb, var(--accent-deep) 10%, transparent) 62%, transparent 72%);
+box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-hot) 24%, transparent), inset 0 0 30px rgb(0 0 0 / .18);
+opacity: .55; filter: blur(.3px) }
+.preview::after { width: clamp(190px, 25vw, 400px); right: -9%; top: 2%; transform: rotate(-18deg); animation: depth-cell-a 21s ease-in-out infinite alternate }
+.preview::after { border-radius: 50%; -webkit-mask-image: radial-gradient(circle, transparent 0 34%, #000 48% 100%); mask-image: radial-gradient(circle, transparent 0 34%, #000 48% 100%) }
+.chpreview::after { width: clamp(160px, 21vw, 330px); left: -8%; bottom: 4%; transform: rotate(24deg); animation: depth-cell-b 25s ease-in-out infinite alternate }
+.install-cta::after { width: clamp(200px, 27vw, 440px); right: -10%; bottom: -16%; transform: rotate(-11deg); animation: depth-cell-a 27s ease-in-out infinite alternate-reverse }
+.lab::after { width: clamp(150px, 17vw, 270px); right: -5%; top: 4%; transform: rotate(14deg); opacity: .32; animation: depth-cell-b 23s ease-in-out infinite alternate }
+.catalog-band::after { width: clamp(180px, 20vw, 330px); right: -6%; top: 0; transform: rotate(32deg); opacity: .34; animation: depth-cell-a 24s ease-in-out infinite alternate }
+.timeline-band::after { width: clamp(160px, 18vw, 300px); left: -7%; bottom: 12%; transform: rotate(-24deg); opacity: .3; animation: depth-cell-b 26s ease-in-out infinite alternate-reverse }
+.protocol::after { width: clamp(160px, 18vw, 300px); right: -6%; top: 16%; transform: rotate(20deg); opacity: .26; animation: depth-cell-a 28s ease-in-out infinite alternate }
+
+@keyframes depth-cell-a { from { translate: 0 0; rotate: 0deg } to { translate: -18px 24px; rotate: 9deg } }
+@keyframes depth-cell-b { from { translate: 0 0; rotate: 0deg } to { translate: 20px -18px; rotate: -8deg } }
+
+/* ── preview / changelog / lab / CTA grids ────────────────────────────────── */
+.preview__grid, .chpreview__grid, .install-cta__grid { perspective: var(--depth-persp) }
+.chapter, .release-teaser {
+background:
+radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 58%),
+linear-gradient(165deg, var(--surface-2), var(--surface) 68%);
+box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset);
+transform-style: preserve-3d;
+transition: transform .45s var(--ease), border-color .3s, box-shadow .45s var(--ease) }
+.chapter::before, .release-teaser::after {
+content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
+background: linear-gradient(128deg, rgb(255 255 255 / .1), transparent 34%, transparent 72%, rgb(255 255 255 / .04)) }
+.chapter > *, .release-teaser > * { position: relative; z-index: 1 }
+.chapter:hover, .chapter:focus-visible {
+transform: translateY(-7px) rotateX(2.2deg) rotateY(-2.4deg) translateZ(24px);
+border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
+box-shadow: 0 38px 72px rgb(0 0 0 / .34), 0 0 36px color-mix(in srgb, var(--accent) 15%, transparent), inset 0 1px 0 var(--depth-inset) }
+.release-teaser:hover, .release-teaser:focus-visible {
+transform: translateY(-7px) rotateX(2deg) rotateY(2.2deg) translateZ(24px);
+border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+box-shadow: 0 38px 72px rgb(0 0 0 / .34), 0 0 36px color-mix(in srgb, var(--accent) 15%, transparent), inset 0 1px 0 var(--depth-inset) }
+.chapter:hover::before, .chapter:focus-visible::before,
+.release-teaser:hover::after, .release-teaser:focus-visible::after { opacity: 1 }
+.chapter__index { text-shadow: 0 8px 20px rgb(0 0 0 / .2); transform: translateZ(18px) }
+.chapter__arrow, .release-teaser__arrow { text-shadow: 0 0 12px color-mix(in srgb, var(--accent-hot) 40%, transparent) }
+.preview__foot { border-top-color: var(--line-strong) }
+
+.lab__grid { perspective: var(--depth-persp) }
+.lab__stage {
+box-shadow: 0 34px 70px rgb(0 0 0 / .32), 0 8px 18px rgb(0 0 0 / .2), inset 0 1px 0 var(--depth-inset);
+background:
+radial-gradient(80% 60% at 50% 0%, var(--panel-glow), transparent 72%),
+linear-gradient(180deg, var(--surface), var(--surface-2)) }
+.lab__stage::after {
+content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
+background: linear-gradient(128deg, rgb(255 255 255 / .045), transparent 28%, transparent 72%, rgb(0 0 0 / .08));
+mix-blend-mode: soft-light }
+.lab__stage > * { position: relative; z-index: 1 }
+.lab__side-label { letter-spacing: .18em }
+.labpoint { transition: transform .3s var(--ease), border-color .3s }
+.labpoint:hover { transform: translateX(4px); border-color: var(--line-strong) }
+.labpoint__num { text-shadow: 0 0 14px color-mix(in srgb, var(--accent-hot) 35%, transparent) }
+.labpoint__title { text-shadow: 0 1px 0 var(--depth-inset), 0 8px 18px rgb(0 0 0 / .16) }
+
+.install-cta__cmd { perspective: 1200px }
+.install-cta__facts { border-top-color: var(--line-strong) }
+.ifact { transition: transform .3s var(--ease), background-color .3s; border-radius: 3px }
+.ifact:hover { transform: translateX(5px); background: linear-gradient(90deg, var(--accent-soft), transparent 72%) }
+.ifact__num { text-shadow: 0 0 14px color-mix(in srgb, var(--accent-hot) 35%, transparent) }
+
+/* ── circulation-adjacent stats/chamber cards come from their own slice ───── */
+
+/* ── transfusion band: dark lab depth, tilted instrument panel ────────────── */
+.transfusion__title { text-shadow: 0 1px 0 rgb(255 255 255 / .05), 0 26px 54px rgb(0 0 0 / .45) }
+.transfusion__title em { text-shadow: 0 0 44px rgb(244 87 109 / .32), 0 22px 44px rgb(0 0 0 / .35) }
+.transfusion__grid { perspective: 1600px }
+.transfusion__lab {
+transform: rotateY(-1.4deg) rotateX(.7deg); transform-style: preserve-3d;
+box-shadow: 0 40px 80px rgb(0 0 0 / .5), 0 10px 22px rgb(0 0 0 / .34), inset 0 1px 0 rgb(255 255 255 / .08), 0 0 60px rgb(196 22 46 / .12);
+transition: transform .6s var(--ease), border-color .35s, box-shadow .5s }
+.transfusion__lab:hover { transform: rotateY(0deg) rotateX(0deg) translateY(-4px); border-color: rgb(244 87 109 / .34); box-shadow: 0 48px 92px rgb(0 0 0 / .54), 0 0 70px rgb(196 22 46 / .16), inset 0 1px 0 rgb(255 255 255 / .1) }
+.transfusion__lab .cmd { box-shadow: 0 4px 0 -1px #12080b, 0 20px 40px rgb(0 0 0 / .38), inset 0 1px 0 rgb(255 255 255 / .06) }
+.transfusion__pipe-node { box-shadow: inset 0 1px 0 rgb(255 255 255 / .07), 0 3px 8px rgb(0 0 0 / .25); transition: transform .25s var(--ease), border-color .25s }
+.transfusion__pipe-node:hover { transform: translateY(-2px); border-color: rgb(244 87 109 / .5) }
+.transfusion__stages::before { box-shadow: 0 0 16px rgb(244 87 109 / .35) }
+.tstage { transition: transform .3s var(--ease) }
+.tstage:hover { transform: translateX(4px) }
+.tstage::before { box-shadow: 0 0 0 4px #16070b, 0 0 16px rgb(244 87 109 / .7) }
+.transfusion__caveat { box-shadow: inset 0 1px 0 rgb(255 255 255 / .04), 0 10px 24px rgb(0 0 0 / .18) }
+
+/* ── features anatomy: legend, TOC, groups, capability cards ──────────────── */
+.catalog__legend-wrap {
+box-shadow: var(--depth-shadow), inset 0 1px 0 var(--depth-inset);
+background:
+radial-gradient(90% 130% at 0% 0%, var(--panel-glow), transparent 62%),
+linear-gradient(180deg, var(--surface-2), var(--surface)) }
+.legend__item {
+background: linear-gradient(180deg, rgb(255 255 255 / .025), transparent 60%), color-mix(in srgb, var(--surface) 82%, transparent);
+box-shadow: inset 0 1px 0 var(--depth-inset), 0 6px 14px rgb(0 0 0 / .12);
+transition: transform .3s var(--ease), border-color .3s, box-shadow .3s }
+.legend__item:hover { transform: translateY(-2px); border-color: var(--line-strong); box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset) }
+.catalog__rail { padding-left: 2px }
+.catalog__rail-label { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 2px }
+.toc__link { transition: color .2s, background-color .2s, border-color .2s, transform .25s var(--ease); box-shadow: inset 0 1px 0 transparent }
+.toc__link:hover, .toc__link:focus-visible { transform: translateX(3px); box-shadow: inset 0 1px 0 var(--depth-inset) }
+.catalog__rail-foot a { transition: border-color .2s, color .2s, transform .25s var(--ease) }
+.catalog__rail-foot a:hover { transform: translateX(2px) }
+.group { position: relative }
+.group__index { text-shadow: 0 10px 24px rgb(0 0 0 / .2), 0 0 30px color-mix(in srgb, var(--accent-hot) 26%, transparent) }
+.group__head::after {
+content: ""; position: absolute; right: 0; bottom: -1px; width: 34%; height: 1px;
+background: linear-gradient(90deg, transparent, var(--line-strong)); pointer-events: none }
+.featlist { perspective: 1300px }
+.feat {
+background:
+linear-gradient(180deg, var(--feat-tint), transparent 60%),
+linear-gradient(180deg, var(--surface-2), var(--surface));
+box-shadow: 0 10px 22px rgb(0 0 0 / .13), inset 0 1px 0 var(--depth-inset);
+transition: transform .35s var(--ease), border-color .3s, box-shadow .35s }
+.feat:hover {
+transform: translateY(-4px) rotateX(1.2deg);
+border-color: var(--line-strong);
+box-shadow: 0 22px 42px rgb(0 0 0 / .24), 0 0 22px color-mix(in srgb, var(--feat-accent) 14%, transparent), inset 0 1px 0 var(--depth-inset) }
+.feat::before { box-shadow: 0 0 14px color-mix(in srgb, var(--feat-accent) 42%, transparent) }
+.feat--future { box-shadow: 0 12px 28px rgb(0 0 0 / .16), inset 0 1px 0 var(--depth-inset), 0 0 24px var(--accent-soft) }
+.feat--absent { box-shadow: none }
+.catalog__end, .protocol__end {
+box-shadow: var(--depth-shadow), inset 0 1px 0 var(--depth-inset);
+background:
+radial-gradient(120% 140% at 0% 0%, var(--panel-glow), transparent 60%),
+linear-gradient(180deg, var(--surface-2), var(--surface)) }
+
+/* ── changelog timeline ───────────────────────────────────────────────────── */
+.timeline__list { perspective: 1500px }
+.release {
+box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset);
+transition: transform .4s var(--ease), border-color .3s, box-shadow .4s }
+.release:hover { transform: translateY(-4px); border-color: var(--line-strong); box-shadow: var(--depth-shadow), inset 0 1px 0 var(--depth-inset) }
+.release--planned {
+box-shadow: var(--depth-shadow), 0 0 60px color-mix(in srgb, var(--accent) 12%, transparent), inset 0 0 0 1px var(--accent-soft), inset 0 1px 0 var(--depth-inset) }
+.release--planned:hover { border-color: var(--accent-line); box-shadow: var(--depth-shadow), 0 0 80px color-mix(in srgb, var(--accent) 16%, transparent), inset 0 0 0 1px var(--accent-soft) }
+.release__title { text-shadow: 0 1px 0 var(--depth-inset), 0 10px 22px rgb(0 0 0 / .16) }
+.release__code { text-shadow: 0 0 14px color-mix(in srgb, var(--accent-hot) 28%, transparent) }
+.release__note { box-shadow: inset 0 1px 0 rgb(255 255 255 / .03), 0 8px 18px rgb(0 0 0 / .12) }
+.timeline__list .release::before { box-shadow: 0 0 0 4px var(--bg), 0 0 16px rgb(224 49 74 / .65) }
+.timeline__foot { border-top-color: var(--line-strong) }
+
+/* ── install protocol: cards, tabs, terminal, nodes, env, FAQ ─────────────── */
+.protocol__nav {
+border-color: var(--line-strong);
+box-shadow: 0 14px 32px rgb(0 0 0 / .26), inset 0 1px 0 var(--depth-inset) }
+.protocol__nav a { transition: color .2s, background-color .2s, transform .2s var(--ease) }
+.protocol__nav a:hover { transform: translateY(-1px) }
+.reqgrid, .aftercare__grid, .wiring__grid, .nodes__grid, .protocol__split { perspective: 1500px }
+.req, .after, .wiring, .permission, .faq, .envtable, .permissions, .protocol__split-side {
+box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset);
+transition: transform .35s var(--ease), border-color .3s, box-shadow .35s }
+.req { background: linear-gradient(160deg, var(--surface-2), var(--surface)) }
+.req:hover, .wiring:hover, .after:hover { transform: translateY(-4px) rotateX(1deg); box-shadow: var(--depth-shadow), inset 0 1px 0 var(--depth-inset) }
+.wiring { background: linear-gradient(160deg, var(--surface-2), var(--surface)) }
+.after .cmd { box-shadow: 0 4px 0 -1px #12080b, 0 18px 34px rgb(0 0 0 / .34), inset 0 1px 0 rgb(255 255 255 / .06) }
+.permission { background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, white 3%), var(--surface)) }
+.permission:hover { border-color: var(--line-strong); box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset) }
+.permissions { background: linear-gradient(180deg, var(--surface), var(--surface-2)) }
+.envtable { background: linear-gradient(180deg, var(--surface), var(--surface-2)) }
+.envtable__head { box-shadow: inset 0 1px 0 var(--depth-inset) }
+.envrow { box-shadow: inset 0 1px 0 transparent }
+.envrow:hover { background: linear-gradient(90deg, var(--accent-soft), var(--surface-2) 70%) }
+.faq:hover { border-color: var(--line-strong); box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset) }
+.faq[open] { box-shadow: var(--depth-shadow-soft), inset 0 1px 0 var(--depth-inset), inset 3px 0 0 var(--accent) }
+.faq__q::after { box-shadow: inset 0 1px 0 var(--depth-inset), 0 3px 8px rgb(0 0 0 / .16); transition: background-color .25s, border-color .25s, color .25s, transform .25s var(--ease) }
+.faq__q:hover::after { transform: rotate(90deg) }
+.faq[open] .faq__q::after { transform: rotate(180deg); box-shadow: 0 3px 0 -1px var(--accent-deep), 0 6px 12px rgb(196 22 46 / .26) }
+.ptabs__tabs { box-shadow: inset 0 2px 6px rgb(0 0 0 / .22), 0 6px 16px rgb(0 0 0 / .14), 0 1px 0 var(--depth-inset) }
+.ptab { transition: background-color .22s, border-color .22s, color .22s, box-shadow .22s, transform .22s var(--ease) }
+.ptab:hover { transform: translateY(-1px) }
+.ptab[aria-selected="true"] { box-shadow: 0 3px 0 -1px var(--accent-deep), 0 6px 14px rgb(196 22 46 / .32), inset 0 1px 0 rgb(255 255 255 / .22) }
+.ptab[aria-selected="true"]:hover { transform: none }
+.pblock__title { text-shadow: 0 1px 0 var(--depth-inset), 0 14px 30px rgb(0 0 0 / .16) }
+.pblock__index { text-shadow: 0 10px 22px rgb(0 0 0 / .18), 0 0 26px color-mix(in srgb, var(--accent-hot) 24%, transparent) }
+.protocol__split-side { box-shadow: inset 0 1px 0 rgb(255 255 255 / .04), 0 16px 36px rgb(0 0 0 / .18) }
+
+/* ── 404 flatline slab ────────────────────────────────────────────────────── */
+.notfound { position: relative; isolation: isolate; overflow: clip; perspective: 1400px }
+.notfound::before {
+content: ""; position: absolute; right: 2%; top: 8%; z-index: -1; width: min(48vw, 560px); aspect-ratio: 1; border-radius: 50%;
+background: radial-gradient(circle at 40% 38%, var(--depth-ambient-hot), transparent 68%); filter: blur(6px); pointer-events: none }
+.notfound__title { text-shadow: 0 2px 0 var(--depth-inset), 0 26px 52px rgb(0 0 0 / .24); transform: rotateX(1.6deg); transform-origin: left bottom }
+.notfound__title em { text-shadow: 0 0 40px color-mix(in srgb, var(--accent-hot) 30%, transparent) }
+.notfound__trace { perspective: 1200px }
+.flatline {
+transform: rotateX(3.5deg);
+box-shadow: 0 5px 0 -1px #1b0e12, 0 28px 56px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .06);
+transition: transform .5s var(--ease), box-shadow .5s }
+.flatline:hover { transform: rotateX(0deg) translateY(-3px); box-shadow: 0 4px 0 -1px #1b0e12, 0 34px 64px rgb(0 0 0 / .5), 0 0 40px rgb(196 22 46 / .16) }
+:root[data-theme="plasma"] .flatline {
+box-shadow: 0 5px 0 -1px #2c1a1f, 0 16px 32px rgb(60 20 28 / .16), inset 0 1px 0 rgb(255 255 255 / .06) }
+:root[data-theme="plasma"] .flatline:hover {
+box-shadow: 0 4px 0 -1px #2c1a1f, 0 20px 38px rgb(60 20 28 / .18), 0 0 36px rgb(179 18 44 / .12) }
+
+/* ── ticker: tilted ribbon with depth and edge fade ───────────────────────── */
+.ticker {
+transform: perspective(1300px) rotateX(2.6deg) rotateZ(-1.15deg) scale(1.03);
+box-shadow: 0 26px 52px rgb(0 0 0 / .38), inset 0 1px 0 rgb(255 255 255 / .2), inset 0 -1px 0 rgb(0 0 0 / .28) }
+.ticker::before, .ticker::after {
+content: ""; position: absolute; top: 0; bottom: 0; z-index: 2; width: clamp(28px, 7vw, 110px); pointer-events: none }
+.ticker::before { left: 0; background: linear-gradient(90deg, rgb(125 8 27 / .92), transparent) }
+.ticker::after { right: 0; background: linear-gradient(-90deg, rgb(125 8 27 / .92), transparent) }
+.ticker__item { text-shadow: 0 1px 0 rgb(0 0 0 / .25), 0 6px 14px rgb(0 0 0 / .2) }
+
+/* ── ooze divider ─────────────────────────────────────────────────────────── */
+.ooze { filter: drop-shadow(0 18px 26px rgb(0 0 0 / .34)); transform-origin: center top }
+
+/* ── footer: extruded badge, tilting mega wordmark ────────────────────────── */
+.site-foot::after {
+content: ""; position: absolute; left: 0; right: 0; top: 0; height: 120px; z-index: 0; pointer-events: none;
+background: linear-gradient(180deg, rgb(0 0 0 / .22), transparent) }
+.site-foot__top, .site-foot__bottom { z-index: 1 }
+.site-foot__badge {
+background: linear-gradient(180deg, rgb(255 255 255 / .08), rgb(255 255 255 / .03));
+box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 8px 20px rgb(0 0 0 / .3);
+transition: transform .3s var(--ease), border-color .3s }
+.site-foot__badge:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / .24) }
+.site-foot__links a { transition: color .25s, background-size .3s var(--ease), transform .25s var(--ease) }
+.site-foot__links a:hover { transform: translateX(3px) }
+.site-foot__mega {
+transform: perspective(900px) rotateX(7deg) translateY(2%);
+transform-origin: bottom center;
+filter: drop-shadow(0 24px 40px rgb(0 0 0 / .45)) }
+.site-foot .brand-mark { filter: drop-shadow(0 6px 14px rgb(196 22 46 / .42)) drop-shadow(0 1px 0 rgb(255 255 255 / .16)) }
+
+/* ── scroll-driven reveals (progressive: no effect where unsupported) ─────── */
+@keyframes depth-reveal {
+from { opacity: 0; translate: 0 28px }
+to { opacity: 1; translate: 0 0 } }
+@supports (animation-timeline: view()) {
+@media (prefers-reduced-motion: no-preference) {
+.masthead__top, .masthead__title, .masthead__foot,
+.section-head, .stats, .flow,
+.transfusion__top, .transfusion__copy, .transfusion__lab,
+.preview__grid > *, .lab__grid > *, .chpreview__grid > *, .install-cta__grid > *,
+.catalog__legend-wrap, .group, .catalog__end,
+.timeline__intro, .timeline__rule, .timeline__list > .release, .timeline__foot,
+.pblock, .protocol__end, .reqgrid, .aftercare__grid, .nodes__grid,
+.permissions, .wiring__grid, .faqlist, .envtable {
+animation: depth-reveal linear both;
+animation-timeline: view();
+animation-range: entry 0% entry 26% }
+}
+}
+@media print {
+.masthead__top, .masthead__title, .masthead__foot, .section-head, .stats, .flow,
+.transfusion__top, .transfusion__copy, .transfusion__lab,
+.preview__grid > *, .lab__grid > *, .chpreview__grid > *, .install-cta__grid > *,
+.catalog__legend-wrap, .group, .catalog__end,
+.timeline__intro, .timeline__rule, .timeline__list > .release, .timeline__foot,
+.pblock, .protocol__end, .reqgrid, .aftercare__grid, .nodes__grid,
+.permissions, .wiring__grid, .faqlist, .envtable {
+animation: none !important; opacity: 1 !important; translate: none !important }
+}
+
+/* ── responsive easing ────────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+.masthead__title { transform: none }
+.preview::after, .install-cta::after { opacity: .4 }
+}
+@media (max-width: 720px) {
+.masthead__title, .notfound__title { transform: none }
+.chapter:hover, .chapter:focus-visible, .release-teaser:hover, .release-teaser:focus-visible,
+.feat:hover, .req:hover, .wiring:hover, .after:hover {
+transform: translateY(-3px) }
+.transfusion__lab { transform: none }
+.preview::after, .chpreview::after, .install-cta::after { display: none }
+.ticker { transform: rotate(-1.1deg) scale(1.03) }
+.site-foot__mega { transform: none }
+}
+@media (max-width: 520px) {
+.flow { perspective: none }
+.protocol__nav { box-shadow: 0 8px 20px rgb(0 0 0 / .24) }
+.faq__q:hover::after { transform: none }
+}

@@ -36,8 +36,10 @@ test "release model keeps the Blood rewrite planned and history shipped" {
         assert !shipped[i].title.is_empty()
         assert shipped[i].items.len() > 0u64
     }
-    assert shipped[0u64].code == "SITE"
+    assert shipped[0u64].code == "0.2.0"
+    assert shipped[0u64].code == shared.config.SITE_VERSION
     assert shipped[1u64].code == "2.0"
+    assert shared.config.MATRIX_VERSION == "2.0"
 }
 
 test "install model covers the whole protocol" {
