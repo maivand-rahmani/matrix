@@ -89,6 +89,26 @@ class ViewTests(unittest.TestCase):
     def test_empty_device_list_says_how_to_add_one(self):
         self.assertIn("matrix node pair", self.text("nodes.list", {"ok": True, "nodes": []}))
 
+    def test_an_approval_shows_the_whole_instruction_and_the_warning(self):
+        result = {"ok": True, "goals": {"items": [], "questions": [], "approvals": [
+            {"id": 4, "goal": "Tidy up", "title": "Clean the cache",
+             "what": "Delete /var/cache/app and restart the service", "destructive": True},
+        ]}}
+        for screen in ("plan", "work"):
+            shown = self.text("screen", result, {"name": screen})
+            self.assertIn("Delete /var/cache/app and restart the service", shown)
+            self.assertIn("DESTRUCTIVE", shown)
+            self.assertIn("Tidy up", shown)
+        result["goals"]["approvals"][0]["destructive"] = False
+        self.assertNotIn("DESTRUCTIVE", self.text("screen", result, {"name": "plan"}))
+
+    def test_a_waiting_device_shows_what_approval_would_grant(self):
+        shown = self.text("nodes.list", {"ok": True, "nodes": [
+            {"name": "laptop", "status": "pending", "online": True, "platform": "linux",
+             "offered": ["system.info", "shell.run"], "allowed": []},
+        ]})
+        self.assertIn("shell.run", shown)
+
     def test_refusal_codes_become_a_message_and_a_hint(self):
         message, hint = terminal_views.refusal({"error": "gone"})
         self.assertNotEqual(message, "gone")

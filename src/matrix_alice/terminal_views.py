@@ -239,6 +239,9 @@ def _nodes_list(result: dict, ui: Style) -> list[str]:
     lines = [ui.heading("Devices", str(len(nodes))), *_node_rows(ui, nodes)]
     waiting = [node for node in nodes if str(node.get("status")) == "pending"]
     for node in waiting:
+        # Approving grants what the device offers, so say what that is.
+        offered = _flat(node.get("offered") or ["system.info"])
+        lines += ui.wrap(f"{line(node.get('name'))} asks for: {offered}")
         lines.append(ui.dim(f"  To approve: matrix node approve {line(node.get('name'))}"))
     return lines
 
@@ -286,8 +289,8 @@ def _weather_line(weather: dict | None) -> str:
 
 
 _ATTENTION = {
-    "approvals": ("approvals waiting", "matrix goals"),
-    "questions": ("questions waiting", "matrix goals"),
+    "approvals": ("approvals waiting", "matrix screen plan"),
+    "questions": ("questions waiting", "matrix screen plan"),
     "jobs": ("failed jobs", "matrix screen work"),
     "server": ("server problems", "matrix screen server"),
     "speaker": ("the speaker needs signing in again", "matrix login"),
@@ -329,6 +332,20 @@ def _titled(ui: Style, items: list[dict], mark: str) -> list[tuple]:
     ]
 
 
+def _approval(ui: Style, step: dict) -> list[str]:
+    """Everything needed to decide: this is what gets approved."""
+    number = ui.bold(f"step {_scalar(step.get('id'))}")
+    lines = [f"  {ui.mark('warn')} {number}  approve? {line(step.get('title'))}"]
+    if step.get("goal"):
+        lines.append(ui.dim(f"    goal: {line(step['goal'])}"))
+    if step.get("destructive"):
+        warning = "DESTRUCTIVE: it deletes, stops, publishes, sends or spends money"
+        lines.append("    " + ui.paint(warning, "red", "bold"))
+    if step.get("what"):
+        lines += ui.wrap(step["what"], indent=4)
+    return lines
+
+
 def _plan(result: dict, ui: Style) -> list[str]:
     def tasks(items, mark):
         return [
@@ -355,15 +372,13 @@ def _plan(result: dict, ui: Style) -> list[str]:
             for g in goals.get("items") or []
         ]
         lines += _section(ui, "Goals", ui.table(rows) or _empty(ui, "None"))
-        waiting = [
-            (ui.mark("warn"), (f"step {_scalar(a.get('id'))}", "bold"), "approve?", a.get("title"))
-            for a in goals.get("approvals") or []
-        ] + [
+        waiting = [row for a in goals.get("approvals") or [] for row in _approval(ui, a)]
+        waiting += ui.table([
             (ui.mark("warn"), (f"step {_scalar(q.get('id'))}", "bold"), "answer:", q.get("question"))
             for q in goals.get("questions") or []
-        ]
+        ])
         if waiting:
-            lines += _section(ui, "Waiting for you", ui.table(waiting))
+            lines += _section(ui, "Waiting for you", waiting)
             lines.append(ui.dim("  matrix goals ok STEP · matrix goals no STEP · matrix goals answer STEP TEXT"))
 
     work = result.get("work") or {}
