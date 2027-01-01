@@ -69,9 +69,10 @@ test "install model covers the whole protocol" {
 
 test "navigation stays in sync with routes" {
     let links = entities.navigation.primary()
-    assert links.len() == 3u64
-    assert links[0u64].href == "/features/"
-    assert links[1u64].href == "/changelog/"
-    assert links[2u64].key == "install"
-    assert links[2u64].href == "/install/"
+    assert links.len() == 4u64
+    assert links[0u64].href == "/docs/"
+    assert links[1u64].href == "/features/"
+    assert links[2u64].href == "/changelog/"
+    assert links[3u64].key == "install"
+    assert links[3u64].href == "/install/"
 }
