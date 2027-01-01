@@ -26,6 +26,7 @@ from ...core.dialogue.commands import (
     strip_activation,
 )
 from ...core.dialogue.decisions import pick_ack, should_answer_directly
+from ...core.dialogue.voice_markup import WORKING_SOUND
 from ...core.dialogue.models import (
     AgentOutcome,
     IncomingYandexRequest,
@@ -35,6 +36,13 @@ from ...core.dialogue.models import (
 from ...core.safety.risk import evaluate_risk
 from ...core.text import clip_for_dialog
 from ...observability import get_trace_id, log, trace_scope
+from .line import (
+    EXIT_PHRASES,
+    OFF_PHRASES,
+    ON_PHRASES,
+    PING_WORD,
+    THANKS_PHRASES,
+)
 
 _STATUS_COMMANDS = {
     "что ты делаешь",
@@ -250,6 +258,7 @@ class ConversationService:
         audit=None,
         agent_settings=None,
         voice_brain=None,
+        line=None,
     ):
         self.settings = settings
         self.registry = registry
@@ -269,6 +278,107 @@ class ConversationService:
         self.audit = audit
         self.agent_settings = agent_settings
         self.voice_brain = voice_brain
+        self.line = line
+
+    # -- the direct line ---------------------------------------------------
+
+    def _line_ping(self, st, request) -> SpokenReply:
+        """The server called the skill back: say what is new, or just listen."""
+        line, user_id = self.line, st.user_id
+        limit = self.settings.max_dialog_text
+        quiet = SpokenReply(
+            answers.LINE_LISTEN_TEXT, end_session=False, tts=WORKING_SOUND
+        )
+        if request.new_session:
+            # The person had left the skill. An answer they wait for is still
+            # read; there is no reason to open it again just to listen.
+            log("line ping opened a new session")
+            line.set(user_id, None)
+            if st.answer_ready and st.last_answer:
+                st.answer_ready = False
+                return SpokenReply(clip_for_dialog(st.last_answer, limit))
+            return SpokenReply(
+                answers.LINE_LISTEN_TEXT, end_session=True, tts=WORKING_SOUND
+            )
+        if not line.is_on(user_id):
+            return quiet
+        if st.answer_ready and st.last_answer:
+            st.answer_ready = False
+            text = clip_for_dialog(st.last_answer, limit)
+        else:
+            text = line.next_part(user_id)
+        if text:
+            line.after(user_id, text, busy=st.busy)
+            return SpokenReply(text, end_session=False)
+        if st.busy:
+            text = answers.STILL_WORKING_TEMPLATE.format(
+                status=st.last_progress or ""
+            ).strip()
+            line.after(user_id, text, busy=True)
+            return SpokenReply(text, end_session=False)
+        line.after(user_id, "")
+        return quiet
+
+    def _line_words(self, st, request, plain) -> SpokenReply | None:
+        """Opening, closing and hanging up; None for everything else."""
+        line, user_id = self.line, st.user_id
+        if plain in ON_PHRASES:
+            if request.on_phone or not getattr(line, "available", True):
+                return SpokenReply(answers.LINE_NO_SPEAKER_REPLY, end_session=False)
+            line.set(user_id, True)
+            st.dialog_mode = True
+            st.closed = False
+            return SpokenReply(answers.LINE_ON_REPLY, end_session=False)
+        if request.on_phone or not line.is_on(user_id):
+            return None
+        if plain in OFF_PHRASES:
+            line.set(user_id, False)
+            return SpokenReply(answers.LINE_OFF_REPLY, end_session=False)
+        if plain in CONTROL_MODE_PUSH:
+            line.set(user_id, None)
+            return None
+        if plain in THANKS_PHRASES:
+            return SpokenReply(answers.LINE_THANKS_REPLY, end_session=False)
+        # Work or a question waiting for a yes: «стоп» is about that, not the line.
+        open_work = bool(st.busy or st.pending) or (
+            self._brain_ready()
+            and self.voice_brain.brain.waiting_confirmation(user_id)
+        )
+        if plain in EXIT_PHRASES and not (open_work and plain in CONTROL_CANCEL):
+            line.set(user_id, None)
+            with st.lock:
+                st.answer_ready = False
+                st.pending = None
+                st.closed = True
+            return SpokenReply(answers.CLOSE_REPLY, end_session=True)
+        if plain in CONTROL_CANCEL and not open_work:
+            return SpokenReply(answers.LINE_STAYING_REPLY, end_session=False)
+        return None
+
+    def _on_line(self, st, request, command, plain) -> SpokenReply | None:
+        """The whole request while a line is (or is being) opened."""
+        line = self.line
+        if line is None:
+            return None
+        if plain == PING_WORD:
+            return self._line_ping(st, request)
+        if line.is_on(st.user_id) and not request.on_phone and line.echo(plain):
+            # A command we sent to the speaker landed in the open skill. Leave
+            # the skill and send it again, so that Alice herself does it.
+            log("line closed to let a speaker command through", plain[:80])
+            line.set(st.user_id, None)
+            return SpokenReply(
+                answers.LINE_LISTEN_TEXT, end_session=True, tts=WORKING_SOUND
+            )
+        line.heard(st.user_id)
+        reply = self._line_words(st, request, plain)
+        if reply is None:
+            if not line.is_on(st.user_id) or request.on_phone:
+                return None
+            reply = self._route(st, request, command, plain)
+        if not reply.end_session and not request.on_phone:
+            line.after(st.user_id, reply.text, busy=st.busy)
+        return reply
 
     def _brain_ready(self):
         return self.voice_brain is not None and self.voice_brain.available
@@ -802,6 +912,13 @@ class ConversationService:
                 log("agent settings apply failed", repr(exc))
         plain = normalize_command(command)
 
+        reply = self._on_line(st, request, command, plain)
+        if reply is not None:
+            return reply
+        return self._route(st, request, command, plain, trace_id)
+
+    def _route(self, st, request, command, plain, trace_id: str = "") -> SpokenReply:
+        user_id = st.user_id
         if plain in CONTROL_HELP:
             return SpokenReply(answers.HELP_TEXT, end_session=False)
 

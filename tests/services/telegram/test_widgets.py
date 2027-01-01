@@ -3,6 +3,7 @@
 import json
 import unittest
 import zlib
+from dataclasses import replace
 from types import SimpleNamespace
 
 from matrix_alice.core.telegram.models import TelegramContext
@@ -41,7 +42,9 @@ class WidgetClient(FakeRouterClient):
 
     def send_widget(self, chat_id, html, **kwargs):
         if self.broken:
-            raise RuntimeError("Bad Request: method not found")
+            error = RuntimeError("Telegram sendWidget failed (404): Not Found")
+            error.description = "Not Found"
+            raise error
         self.widgets.append({"chat_id": chat_id, "html": html, **kwargs})
         return {"message_id": 30}
 
@@ -67,6 +70,8 @@ class FakeWeather:
 class WidgetFixture(RouterFixture):
     def setUp(self):
         super().setUp()
+        # Off by default: Telegram refuses widgets from ordinary bots.
+        self.settings = replace(self.settings, telegram_widgets_enabled=True)
         self.router_client = WidgetClient()
         self.weather = FakeWeather()
         self.make_router()
@@ -185,7 +190,9 @@ class WidgetScreenTests(WidgetFixture):
         self.router_client.broken = True
         reply = self.cmd("/status")
         self.assertFalse(reply.suppress_reply)
-        self.assertTrue(reply.text)
+        self.assertIn("Not Found", reply.text)
+        for again in (self.cmd("/start"), self.callback("p:today")):
+            self.assertIn("Not Found", again.text)
 
     def test_did_not_open_switches_the_chat_to_text_and_back(self):
         self.cmd("/status")
@@ -193,6 +200,8 @@ class WidgetScreenTests(WidgetFixture):
         reply = self.callback(button["callback_data"])
         self.assertIn("set:widgets:on", [b[1] for row in reply.buttons for b in row])
         self.router_client.widgets.clear()
+        home = self.cmd("/menu")
+        self.assertIn("set:widgets:on", [b[1] for row in home.buttons for b in row])
         self.assertFalse(self.cmd("/today").suppress_reply)
         self.assertEqual(self.router_client.widgets, [])
         self.callback("set:widgets:on")

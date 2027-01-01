@@ -74,14 +74,25 @@ class Widgets:
         self.views = Views(router)
         self.clock = clock
         self.html = page()
+        # Why the last send to a chat failed, until it has been told.
+        self._failures: dict[str, str] = {}
+
+    def failure(self, ctx: TelegramContext) -> str:
+        """What Telegram said about the widget it just refused, once."""
+        return self._failures.pop(str(ctx.chat_id), "")
 
     # -- sending -----------------------------------------------------------
 
     def available(self, ctx: TelegramContext) -> bool:
-        """Private chats of people who may use the assistant."""
+        """Private chats of people who may use the assistant, when switched on.
+
+        Off unless ``TELEGRAM_WIDGETS`` is set: Telegram answers an ordinary
+        bot with INPUT_MEDIA_WIDGET_NOT_ALLOWED.
+        """
         router = self.router
         return bool(
-            ctx.is_private
+            getattr(router.settings, "telegram_widgets_enabled", False)
+            and ctx.is_private
             and router.store is not None
             and callable(getattr(router.client, "send_widget", None))
             and router._may_use_assistant(ctx)
@@ -152,7 +163,9 @@ class Widgets:
                 message_thread_id=ctx.thread_id,
             )
         except Exception as exc:
-            log("telegram widget send failed", screen, type(exc).__name__, str(exc)[:200])
+            reason = redact_text(str(getattr(exc, "description", "") or exc))
+            log("telegram widget send failed", screen, type(exc).__name__, reason[:200])
+            self._failures[str(ctx.chat_id)] = short(reason, 160)
             return False
         return True
 

@@ -43,6 +43,17 @@ SESSION_NOT_FOUND_TEMPLATE = "Не нашёл сохранённую сесси�
 SESSIONS_NONE_REPLY = "Сохранённых сессий нет."
 SESSIONS_LIST_PREFIX = "Сохранённые сессии: "
 
+LINE_ON_REPLY = (
+    "Прямая линия открыта. Говори без имени Алисы. Чтобы положить трубку, "
+    "скажи «выход»."
+)
+LINE_OFF_REPLY = "Прямую линию закрыл. Остаёмся в обычном разговоре."
+LINE_NO_SPEAKER_REPLY = "Прямая линия работает только на колонке, и ей нужен токен Яндекса."
+LINE_STAYING_REPLY = "Хорошо. Я на связи."
+LINE_THANKS_REPLY = "Пожалуйста. Я на связи."
+# Said with a sound alone: shown on a screen, not spoken.
+LINE_LISTEN_TEXT = "…"
+
 HEALTH_PING_REPLY = "ok"
 EMPTY_REQUEST_REPLY = "Я на связи. Чем могу помочь?"
 LISTENING_REPLY = "Слушаю."

@@ -34,6 +34,7 @@ def parse_yandex_request(data: dict) -> IncomingYandexRequest:
         app_id=app_id,
         has_screen=has_screen,
         on_phone=has_screen and not speaker,
+        new_session=bool(session.get("new")),
         session_id=session.get("session_id"),
         message_id=session.get("message_id"),
         command=command,

@@ -940,6 +940,7 @@ class TelegramCommandRouter:
         reply = self.panels.render(name, ctx, language)
         if note and reply.text:
             reply.text = f"{reply.text}\n\n<i>{escape_html(note)}</i>"
+        self._tell_widget_failure(ctx, reply)
         self._add_app_button(ctx, name, reply)
         return self._as_edit(reply, ctx) if edit else reply
 
@@ -962,6 +963,13 @@ class TelegramCommandRouter:
         label = tr(self._lang(ctx), "open_app" if name == "home" else "open_in_app")
         row = [webapp_button(label, f"{app.url}?s={page}")]
         reply.buttons = [row, *(reply.buttons or [])]
+
+    def _tell_widget_failure(self, ctx: TelegramContext, reply: TelegramReply) -> None:
+        """A text screen standing in for a widget says why."""
+        reason = self.widgets.failure(ctx)
+        if reason and reply.text:
+            line = tr(self._lang(ctx), "w_send_failed", reason=reason)
+            reply.text = f"{reply.text}\n\n<i>{escape_html(line)}</i>"
 
     def _brain_ready(self) -> bool:
         return self.brain_channel is not None and self.brain_channel.available
@@ -1591,7 +1599,9 @@ class TelegramCommandRouter:
             f"<b>{escape_html(tr(language, 'hello', name=name))}</b>",
             tr(language, "home_intro" if ctx.is_private else "group_note"),
         ]
-        return self._html("\n".join(lines), buttons=home_rows(language))
+        reply = self._html("\n".join(lines), buttons=home_rows(language))
+        self._tell_widget_failure(ctx, reply)
+        return reply
 
     def _help_reply(self, ctx: TelegramContext, topic: str = "") -> TelegramReply:
         admin = str(ctx.role or "") in ("admin", "owner")

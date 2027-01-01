@@ -52,8 +52,10 @@ def speaker_rows(language: str) -> list:
     def key(action: str):
         return (tr(language, f"spk_{action}"), f"spk:{action}")
 
+    # Two or three a row: a phone cuts four labels short.
     return [
-        [key("prev"), key("pause"), key("resume"), key("next")],
+        [key("prev"), key("next")],
+        [key("pause"), key("resume")],
         [key("down"), key("up"), key("stop")],
     ]
 
@@ -246,6 +248,11 @@ class Panels:
         if self.router.manages(ctx):
             rows.append([(tr(language, "goals_button"), "mx:goals"),
                          (tr(language, "matrix_button"), "mx:status")])
+        widgets = self.router.widgets
+        if widgets.available(ctx) and not widgets.enabled(ctx):
+            # Say why there are no cards here, and offer them back.
+            lines += ["", tr(language, "w_off_here")]
+            rows.append([(tr(language, "w_widgets_on"), "set:widgets:on")])
         return _page(name, lines, rows)
 
     def speaker(self, ctx, language: str) -> TelegramReply:

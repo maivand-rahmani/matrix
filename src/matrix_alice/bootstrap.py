@@ -16,6 +16,7 @@ from .core.dialogue.models import IncomingYandexRequest
 from .core.planning import parse_reminder
 from .integrations.http import HttpConnectionPool
 from .integrations.weather.open_meteo import OpenMeteo
+from .services.dialogue.line import Line
 from .integrations.llm import JevClient, OpenCodeClient, OpenCodeGoClient
 from .integrations.storage import (
     AuditStore,
@@ -922,9 +923,13 @@ def build_application(settings: Settings | None = None) -> Application:
         channel=telegram_channel,
     )
     weather = OpenMeteo(http_pool)
+    line = Line(settings, delivery.command)
+    line.available = bool(yandex.available)
+    line.delivery = delivery
     brain, brain_telegram, voice_brain, notify = build_brain(
         settings,
         weather=weather,
+        line=line,
         model_client=hub.role("dialogue"),
         opencode=opencode,
         yandex=yandex,
@@ -942,6 +947,7 @@ def build_application(settings: Settings | None = None) -> Application:
         nodes=nodes_service,
     )
     conversation.voice_brain = voice_brain
+    conversation.line = line
     brain.extra_tools = extensions.tools
     telegram_voice.role_target = hub.endpoint
     if brain.tasks is not None:

@@ -63,6 +63,8 @@ def build_tts(text: str, pronunciations=()) -> str:
     body = _SENTENCE_END_RE.sub(SENTENCE_PAUSE + " ", body)
     speech = prefix + body
     unchanged = not prefix and speech == text
+    if prefix and not body:
+        return prefix.strip()  # a sound with no words
     if not body or unchanged or len(speech) > TTS_LIMIT:
         return ""
     return speech
