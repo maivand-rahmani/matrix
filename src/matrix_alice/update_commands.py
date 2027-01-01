@@ -171,7 +171,10 @@ def _after_update(repo: Path) -> list[str]:
     from .node.agent import Agent
 
     if Agent().load().get("server"):
-        return ["If `matrix node run` is open in a terminal, restart it."]
+        return [
+            "Restart the running node to use this code: "
+            "press Ctrl+C in `matrix node run` and start it again."
+        ]
     return ["Restart a running `matrix serve` to use the new code."]
 
 
@@ -274,7 +277,10 @@ def _local(args) -> int:
     if installation.compose_checkout(repo) or installation.uses_system_unit(repo):
         return _server_here(args, repo)
     result = _checkout(args, repo)
-    notes = _after_update(repo) if result["status"] in ("updated", "local_ahead") else []
+    # A running node may still hold code from before the checkout was updated.
+    # Restart it (or tell the user how) even when the checkout is already current.
+    active = args.apply and result["status"] in ("current", "updated", "local_ahead")
+    notes = _after_update(repo) if active else []
     return _show(result, args, notes)
 
 

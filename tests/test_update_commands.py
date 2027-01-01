@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from matrix_alice import installation
 from matrix_alice.cli import build_parser
 from matrix_alice.node.agent import Agent
 from matrix_alice.update_commands import SERVER_SCRIPT, _checkout, _restart_node, run
@@ -111,6 +112,31 @@ class UpdateTargetTests(unittest.TestCase):
             command.reset_mock()
             self.assertEqual(_restart_node(self.directory / "other"), [])
             command.assert_not_called()
+
+    def test_an_up_to_date_checkout_still_restarts_the_node(self):
+        current = {"mode": "checkout", "current": "a" * 40, "upstream": "a" * 40,
+                   "status": "current"}
+        with patch.object(installation, "compose_checkout", return_value=False), \
+                patch.object(installation, "uses_system_unit", return_value=False), \
+                patch("matrix_alice.update_commands._checkout", return_value=current), \
+                patch("matrix_alice.update_commands._after_update",
+                      return_value=["The background node was restarted."]) as after, \
+                patch("matrix_alice.update_commands._show", return_value=0) as show:
+            self.assertEqual(run(self.args("--repo", str(self.directory))), 0)
+        after.assert_called_once_with(self.directory.resolve())
+        self.assertEqual(show.call_args.args[2], ["The background node was restarted."])
+
+    def test_check_does_not_restart_the_node(self):
+        current = {"mode": "checkout", "current": "a" * 40, "upstream": "a" * 40,
+                   "status": "current"}
+        with patch.object(installation, "compose_checkout", return_value=False), \
+                patch.object(installation, "uses_system_unit", return_value=False), \
+                patch("matrix_alice.update_commands._checkout", return_value=current), \
+                patch("matrix_alice.update_commands._after_update") as after, \
+                patch("matrix_alice.update_commands._show", return_value=0) as show:
+            self.assertEqual(run(self.args("--repo", str(self.directory), "--check")), 0)
+        after.assert_not_called()
+        self.assertEqual(show.call_args.args[2], [])
 
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash") and shutil.which("git"),

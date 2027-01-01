@@ -180,7 +180,12 @@ def build_parser() -> argparse.ArgumentParser:
                              help="folder it may read")
         command.add_argument("--write", action="append", default=[], metavar="FOLDER",
                              help="folder it may write to")
-    node_sub.add_parser("run", help="wait for jobs")
+    run = node_sub.add_parser("run", help="wait for jobs")
+    mode = run.add_mutually_exclusive_group()
+    mode.add_argument("--background", action="store_true",
+                      help="run the node as a background user service and return")
+    mode.add_argument("--stop", action="store_true",
+                      help="stop the background user service")
     for word in ("allow", "deny"):
         change = node_sub.add_parser(word, help=f"{word} something on this device")
         change.add_argument("what", choices=("shell", "opencode", "read", "write", "command"))
@@ -286,6 +291,19 @@ def _run_node(args) -> int:
             print("this device offers: " + ", ".join(offered(agent.load().get("allow") or {})))
             print(f"change it with `node allow` / `node deny`, or in {agent.folder / 'config.json'}")
             if args.node_action == "join":
+                return 0
+        if args.node_action == "run":
+            if getattr(args, "stop", False):
+                from .node.service import stop
+
+                print("\n".join(stop()))
+                return 0
+            if getattr(args, "background", False):
+                if not agent.load().get("token"):
+                    raise ValueError("not joined yet: run `matrix node connect` first")
+                from .node.service import start
+
+                print("\n".join(start(agent.folder)))
                 return 0
         agent.run()
     except KeyboardInterrupt:
