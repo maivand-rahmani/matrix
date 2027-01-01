@@ -39,14 +39,18 @@ svg { display: block }
 html { scroll-behavior: auto }
 *, *::before, *::after { animation: none !important; transition: none !important } }
 
-/* shared ui — vessels, drips, type roles, actions, commands, tags, folds */
+/* shared ui — vessels, the door, drips, type roles, actions, commands, tags, folds */
 .vw { width: 100%; height: auto; overflow: visible }
 .vw text { font-family: var(--serif); font-size: 300px; font-weight: 900; font-variation-settings: "opsz" 11 }
-.vw__bevel { fill: none; stroke: #14030a; stroke-opacity: .42; stroke-width: 9px }
 .vw { filter: drop-shadow(0 12px 16px rgb(0 0 0 / .32)) }
-.vw__edge { fill: none; stroke: #fff1e6; stroke-opacity: .5; stroke-width: 1px; vector-effect: non-scaling-stroke }
-.vw--live .vw__art { animation: art-drift 38s ease-in-out infinite alternate }
-@keyframes art-drift { from { transform: translateX(-55px) } to { transform: translateX(55px) } }
+.doorword { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 12px 16px rgb(0 0 0 / .32)) }
+.doorword__lip { fill: #8c3c48 }
+.door__eyes { transform-box: fill-box; transform-origin: center; animation: blink 7s infinite }
+@keyframes blink { 0%, 92%, 98%, 100% { transform: scaleY(1) } 95% { transform: scaleY(.06) } }
+.door__flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker 2.6s ease-in-out infinite alternate }
+.door__glow { animation: glow 2.6s ease-in-out infinite alternate }
+@keyframes flicker { 0% { transform: scale(1) } 40% { transform: scale(.93, 1.06) } 70% { transform: scale(1.04, .94) } 100% { transform: scale(.97, 1.02) } }
+@keyframes glow { from { opacity: .8 } to { opacity: 1 } }
 .vw--figure { width: auto; height: clamp(84px, 13vw, 150px); max-width: 100% }
 
 .drip__neck, .drip__bead { animation: 9s cubic-bezier(.45, 0, .6, 1) infinite }
@@ -59,6 +63,7 @@ html { scroll-behavior: auto }
 @keyframes drip-neck { 0% { transform: scaleY(.15) } 62% { transform: scaleY(1) } 68%, 100% { transform: scaleY(.15) } }
 @keyframes drip-bead { 0% { transform: translateY(3px) scale(.4) } 62% { transform: translateY(32px) scale(1.25) } 68%, 100% { transform: translateY(5px) scale(.5) } }
 
+.story { margin: 0 0 14px; font: italic 400 clamp(18px, 2.2vw, 23px)/1.4 var(--serif); color: var(--rose); text-align: center }
 .eyebrow { font: 500 11px/1.6 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted) }
 .display { font-size: clamp(32px, 4.4vw, 52px); text-align: center }
 .lead { max-width: 58ch; margin: 18px auto 0; text-align: center; color: var(--muted) }
@@ -92,7 +97,6 @@ font-size: 15px; font-weight: 600; text-decoration: none; transition: background
 .fold { margin-top: 22px; border-top: 1px solid var(--line) }
 .fold__q { padding: 14px 0; cursor: pointer; font-size: 15px }
 .fold__q:hover { color: var(--rose) }
-:root[data-theme="plasma"] .vw__edge { stroke: #3a0b15; stroke-opacity: .55 }
 
 /* entity: feature — legend and capability rows */
 .legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px }
@@ -189,12 +193,12 @@ font-size: 15px; font-weight: 600; text-decoration: none; transition: background
 
 /* widget: page masthead */
 .mast { padding-top: 3vh; text-align: center }
-.mast__word { max-width: 900px; margin: 0 auto 30px }
+.mast__word { max-width: 900px; margin: 0 auto 18px }
 .mast__meta { margin-top: 18px }
 
 /* widget: hero */
 .hero { padding-top: 2vh; text-align: center }
-.hero__word { margin: 14px 0 clamp(36px, 8vw, 96px) }
+.hero__word { margin: 14px 0 18px }
 .hero__title { font-size: clamp(34px, 5vw, 60px) }
 .hero__lead { max-width: 56ch; margin: 20px auto 0; color: var(--muted) }
 .hero__need { margin-top: 20px; font-size: 14px; color: var(--muted) }
@@ -304,7 +308,7 @@ font-size: 15px; font-weight: 600; text-decoration: none; transition: background
 /* pages — 404 */
 .notfound { text-align: center; padding-top: 6vh }
 .notfound__word { display: flex; justify-content: center; margin-bottom: 30px }
-.notfound__word .vw { height: clamp(140px, 30vw, 320px) }
+.notfound__word .doorword { width: min(100%, 680px) }
 .notfound__title { font-size: clamp(34px, 5vw, 60px) }
 .notfound__lead, .notfound__meta { max-width: 52ch; margin: 18px auto 0; color: var(--muted) }
 .notfound__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 30px }

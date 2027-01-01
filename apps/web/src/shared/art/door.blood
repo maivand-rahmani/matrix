@@ -1,0 +1,178 @@
+/// The one figure on the site: a doorway inside a letter. It tells one story,
+/// "Matrix only enters when you invite it", a state per page.
+///
+/// Everything is drawn in letter units with the threshold at y = 1100, and uses
+/// SVG presentation attributes only.
+namespace shared.art
+
+@derive(Copy, Eq, Show)
+pub enum Door {
+    /// Barely open, two eyes in the dark.
+    Peek
+    /// Open, a candle left burning.
+    Candle
+    /// Shut, with a key hung on it.
+    Key
+    /// Shut, one scratch per release.
+    Marks(u64)
+    /// Wide open, warm light.
+    Invited
+    /// Shut, nobody there.
+    Shut
+}
+
+/// Half the width of the doorway.
+priv const HALF: u64 = 190u64
+
+/// An arch standing on the threshold, `grow` units outside the doorway.
+priv fn arch(cx: u64, grow: u64) -> str {
+    let r = HALF + grow
+    "M${cx - r} 1130V570A${r} ${r} 0 0 1 ${cx + r} 570V1130Z"
+}
+
+priv fn fill(mut s: str, d: str, paint: str) {
+    s.push("<path d=\"${d}\" fill=\"${paint}\"/>")
+}
+
+priv fn stroke(mut s: str, d: str, paint: str, width: u64) {
+    s.push("<path d=\"${d}\" fill=\"none\" stroke=\"${paint}\" stroke-width=\"${width}\" stroke-linecap=\"round\"/>")
+}
+
+pub fn door_defs(mut s: str) {
+    s.push("<linearGradient id=\"d-wood\" x1=\"0\" x2=\"1\" y1=\"0\" y2=\"0\"><stop offset=\"0\" stop-color=\"#3a0815\"/><stop offset=\"1\" stop-color=\"#6c1a28\"/></linearGradient>")
+    s.push("<linearGradient id=\"d-panel\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#601424\"/><stop offset=\"1\" stop-color=\"#4c0d1c\"/></linearGradient>")
+    s.push("<radialGradient id=\"d-eyeglow\"><stop offset=\"0\" stop-color=\"#d6551f\" stop-opacity=\".75\"/><stop offset=\"1\" stop-color=\"#d6551f\" stop-opacity=\"0\"/></radialGradient>")
+    s.push("<radialGradient id=\"d-candle\"><stop offset=\"0\" stop-color=\"#ffb35c\" stop-opacity=\".8\"/><stop offset=\".45\" stop-color=\"#c0521f\" stop-opacity=\".32\"/><stop offset=\"1\" stop-color=\"#c0521f\" stop-opacity=\"0\"/></radialGradient>")
+    s.push("<radialGradient id=\"d-warm\" cx=\".62\" cy=\".55\" r=\".75\"><stop offset=\"0\" stop-color=\"#ffe9bd\"/><stop offset=\".4\" stop-color=\"#f0a45a\"/><stop offset=\"1\" stop-color=\"#8d2a22\"/></radialGradient>")
+}
+
+/// The carved frame and the dark behind it.
+priv fn frame(mut s: str, cx: u64, lip: str) {
+    fill(mut s, arch(cx, 36u64), lip)
+    fill(mut s, arch(cx, 22u64), "#380714")
+    fill(mut s, arch(cx, 0u64), "#050002")
+}
+
+priv fn knob(mut s: str, x: u64, y: u64) {
+    s.push("<circle cx=\"${x + 5u64}\" cy=\"${y + 8u64}\" r=\"18\" fill=\"#1e020a\"/>")
+    s.push("<circle cx=\"${x}\" cy=\"${y}\" r=\"18\" fill=\"#c88c68\"/>")
+    s.push("<circle cx=\"${x - 5u64}\" cy=\"${y - 6u64}\" r=\"6\" fill=\"#fadebe\"/>")
+}
+
+/// The door leaf swung inward, hinged on the left, `w` units still showing.
+priv fn ajar(mut s: str, cx: u64, w: u64) {
+    let lx = cx - HALF
+    let rx = lx + w
+    fill(mut s, "M${lx} 570C${lx} 466 ${lx + w * 45u64 / 100u64} 396 ${rx} 424V1058L${lx} 1100Z", "url(#d-wood)")
+    // the free edge catches the light
+    fill(mut s, "M${rx} 424L${rx + 20u64} 442V1044L${rx} 1058Z", "#a43a44")
+    if w > 180u64 {
+        let a = lx + w * 18u64 / 100u64
+        let b = lx + w * 80u64 / 100u64
+        fill(mut s, "M${a} 600L${b} 616V790L${a} 798Z", "#2c0510")
+        fill(mut s, "M${a + 8u64} 610L${b - 6u64} 625V784L${a + 8u64} 792Z", "url(#d-panel)")
+        fill(mut s, "M${a} 850L${b} 838V1004L${a} 1032Z", "#2c0510")
+        fill(mut s, "M${a + 8u64} 859L${b - 6u64} 848V996L${a + 8u64} 1022Z", "url(#d-panel)")
+        knob(mut s, lx + w * 87u64 / 100u64, 822u64)
+    }
+}
+
+priv fn closed(mut s: str, cx: u64) {
+    fill(mut s, arch(cx, 0u64), "url(#d-wood)")
+    stroke(mut s, "M${cx - 190u64} 570A190 190 0 0 1 ${cx + 190u64} 570", "#a43a44", 6u64)
+    for i in 0..3u64 {
+        stroke(mut s, "M${cx - 95u64 + i * 95u64} 400V1100", "#2c0510", 7u64)
+    }
+}
+
+priv fn eyes(mut s: str, cx: u64) {
+    s.push("<g class=\"door__eyes\">")
+    for i in 0..2u64 {
+        let x = cx + 98u64 + i * 62u64
+        s.push("<ellipse cx=\"${x}\" cy=\"668\" rx=\"62\" ry=\"52\" fill=\"url(#d-eyeglow)\"/>")
+        s.push("<ellipse cx=\"${x}\" cy=\"668\" rx=\"26\" ry=\"15\" fill=\"#ffc470\"/>")
+        s.push("<ellipse cx=\"${x}\" cy=\"668\" rx=\"5\" ry=\"14\" fill=\"#280406\"/>")
+    }
+    s.push("</g>")
+}
+
+priv fn candle(mut s: str, cx: u64) {
+    let x = cx + 58u64
+    s.push("<ellipse class=\"door__glow\" cx=\"${x}\" cy=\"848\" rx=\"150\" ry=\"200\" fill=\"url(#d-candle)\"/>")
+    fill(mut s, "M${x - 74u64} 1062H${x + 74u64}L${x + 52u64} 1084H${x - 52u64}Z", "#7a4a34")
+    fill(mut s, "M${x - 34u64} 900Q${x} 884 ${x + 34u64} 900V1064H${x - 34u64}Z", "#d9b49c")
+    fill(mut s, "M${x + 8u64} 894L${x + 34u64} 900V1064H${x + 8u64}Z", "#a97f6e")
+    stroke(mut s, "M${x} 894V866", "#1a0704", 6u64)
+    s.push("<g class=\"door__flame\">")
+    fill(mut s, "M${x} 776C${x + 26u64} 820 ${x + 30u64} 876 ${x} 878C${x - 30u64} 876 ${x - 26u64} 820 ${x} 776Z", "#ff9d3d")
+    fill(mut s, "M${x} 820C${x + 14u64} 844 ${x + 14u64} 870 ${x} 872C${x - 14u64} 870 ${x - 14u64} 844 ${x} 820Z", "#ffedc2")
+    s.push("</g>")
+}
+
+priv fn key(mut s: str, cx: u64) {
+    // the nail and its cord
+    stroke(mut s, "M${cx - 34u64} 636L${cx} 570L${cx + 34u64} 636", "#1e020a", 9u64)
+    s.push("<circle cx=\"${cx}\" cy=\"570\" r=\"12\" fill=\"#e2b184\"/>")
+    let ring = "M${cx - 62u64} 694a62 62 0 1 0 124 0a62 62 0 1 0 -124 0"
+    let shaft = "M${cx} 756V964M${cx} 902H${cx + 58u64}M${cx} 958H${cx + 46u64}"
+    s.push("<g transform=\"translate(10 14)\">")
+    stroke(mut s, ring, "#1e020a", 28u64)
+    stroke(mut s, shaft, "#1e020a", 30u64)
+    s.push("</g>")
+    stroke(mut s, ring, "#cf9766", 28u64)
+    stroke(mut s, shaft, "#cf9766", 30u64)
+    stroke(mut s, "M${cx - 62u64} 694a62 62 0 0 1 62 -62M${cx - 7u64} 766V950", "#fadebe", 7u64)
+}
+
+/// Tally scratches: four strokes, then the fifth across them.
+priv fn marks(mut s: str, cx: u64, count: u64) {
+    for i in 0..count {
+        let row = i / 5u64
+        let n = i % 5u64
+        let y = 640u64 + row * 150u64
+        let d = if n == 4u64 {
+            "M${cx - 124u64} ${y + 88u64}L${cx + 118u64} ${y + 18u64}"
+        } else {
+            let x = cx - 90u64 + n * 60u64
+            "M${x + n * 3u64} ${y}L${x - 8u64} ${y + 108u64 - n * 4u64}"
+        }
+        stroke(mut s, d, "#1e020a", 18u64)
+        stroke(mut s, d, "#e7a99c", 9u64)
+    }
+}
+
+/// Draws the door for one state, centred on `cx`.
+pub fn draw_door(mut s: str, cx: u64, state: Door) {
+    let lip = match state {
+        .Invited => "#e08a5a",
+        _ => "#922e3e",
+    }
+    frame(mut s, cx, lip)
+    match state {
+        .Peek => {
+            ajar(mut s, cx, 236u64)
+            eyes(mut s, cx)
+        },
+        .Candle => {
+            ajar(mut s, cx, 130u64)
+            candle(mut s, cx)
+        },
+        .Key => {
+            closed(mut s, cx)
+            key(mut s, cx)
+        },
+        .Marks(n) => {
+            closed(mut s, cx)
+            marks(mut s, cx, n)
+        },
+        .Invited => {
+            fill(mut s, arch(cx, 0u64), "url(#d-warm)")
+            fill(mut s, "M${cx - 100u64} 1010H${cx + 150u64}L${cx + 190u64} 1130H${cx - 190u64}Z", "#ffd79a")
+            ajar(mut s, cx, 70u64)
+        },
+        .Shut => {
+            closed(mut s, cx)
+            knob(mut s, cx + 132u64, 822u64)
+        },
+    }
+}

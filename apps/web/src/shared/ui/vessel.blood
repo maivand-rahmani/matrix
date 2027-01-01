@@ -1,4 +1,5 @@
-/// Vessels: words and numbers whose letterforms are windows onto a picture.
+/// Vessels: words and numbers set in solid blood. They carry no picture: the
+/// only figure on a page is the door in its masthead.
 namespace shared.ui.vessel
 
 /// `natural` is the advance width of `text` in Bodoni Moda 900 at 300px, so the
@@ -7,45 +8,15 @@ pub struct Word {
     pub id: str
     pub text: str
     pub natural: u64
-    pub art: shared.art.Art
     pub modifier: str
 }
 
-priv fn open_svg(w: Word, mut s: str) {
+pub fn render(w: Word, mut v: web.View<()>) {
     let width = w.natural + 24u64
     let cls = if w.modifier.is_empty() { "vw" } else { "vw ${w.modifier}" }
+    let s = ""
     s.push("<svg class=\"${cls}\" viewBox=\"0 0 ${width} 270\" role=\"img\" aria-label=\"${w.text}\" focusable=\"false\">")
-    let glyphs = "<text x=\"12\" y=\"245\" textLength=\"${w.natural}\" lengthAdjust=\"spacingAndGlyphs\""
-    s.push("<defs><clipPath id=\"vw-${w.id}\">${glyphs}>${w.text}</text></clipPath></defs>")
-    let wide = width + 120u64
-    s.push("<g clip-path=\"url(#vw-${w.id})\"><image class=\"vw__art\" href=\"${shared.art.url(w.art)}\" x=\"-60\" y=\"0\" width=\"${wide}\" height=\"270\" preserveAspectRatio=\"xMidYMid slice\"/>${glyphs} class=\"vw__bevel\">${w.text}</text></g>")
-    s.push("${glyphs} class=\"vw__edge\">${w.text}</text>")
-}
-
-pub fn render(w: Word, mut v: web.View<()>) {
-    let s = ""
-    open_svg(w, mut s)
-    s.push("</svg>")
-    v.html(web.Html.trusted(s))
-}
-
-/// A drop that hangs from the baseline and swells. Pure SVG and CSS.
-priv fn drip(mut s: str, x: u64, variant: str) {
-    s.push("<g transform=\"translate(${x} 244)\"><g class=\"drip drip--${variant}\">")
-    s.push("<path class=\"drip__neck\" d=\"M-11 -2C-4 4 -3 16 -3 32H3C3 16 4 4 11 -2Z\" fill=\"url(#drop)\"/>")
-    s.push("<g class=\"drip__bead\"><circle r=\"9\" fill=\"url(#drop)\"/><circle cx=\"-3\" cy=\"-3\" r=\"2\" fill=\"#ffd9d6\" fill-opacity=\".85\"/></g>")
-    s.push("</g></g>")
-}
-
-/// A word that bleeds: the given x positions (viewBox units) drip from the baseline.
-pub fn render_dripping(w: Word, drops: [u64], mut v: web.View<()>) {
-    let s = ""
-    open_svg(w, mut s)
-    s.push("<defs><radialGradient id=\"drop\" cx=\".35\" cy=\".3\" r=\".8\"><stop offset=\"0\" stop-color=\"#e4707e\"/><stop offset=\".45\" stop-color=\"#a8293a\"/><stop offset=\"1\" stop-color=\"#5b101f\"/></radialGradient></defs>")
-    let variants: [str; 5] = ["a", "b", "c", "d", "e"]
-    for i in 0..drops.len() {
-        drip(mut s, drops[i], variants[i % 5u64])
-    }
-    s.push("</svg>")
+    s.push("<defs><linearGradient id=\"vw-${w.id}\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#a02a3b\"/><stop offset=\"1\" stop-color=\"#5b101f\"/></linearGradient></defs>")
+    s.push("<text x=\"12\" y=\"245\" textLength=\"${w.natural}\" lengthAdjust=\"spacingAndGlyphs\" fill=\"url(#vw-${w.id})\">${w.text}</text></svg>")
     v.html(web.Html.trusted(s))
 }

@@ -32,7 +32,7 @@ pub fn render(mut v: web.View<()>) {
                             v.attr("id", g.id)
                             v.div(class: "group__figure", decorative: true) { v =>
                                 shared.ui.vessel.render(
-                                    shared.ui.vessel.Word { id: "group-${gi}", text: g.index.clone(), natural: 419u64, art: shared.art.nth(gi), modifier: "vw--figure" },
+                                    shared.ui.vessel.Word { id: "group-${gi}", text: g.index.clone(), natural: 419u64, modifier: "vw--figure" },
                                     mut v,
                                 )
                             }

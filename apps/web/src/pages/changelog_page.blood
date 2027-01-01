@@ -18,7 +18,8 @@ impl shared.lib.page.Page for Changelog {
             v.main(class: "site-main", id: "main") { v =>
                 widgets.page_masthead.render(
                     widgets.page_masthead.Masthead {
-                        word: "HISTORY", natural: 1493u64, art: .Tentacles,
+                        word: shared.art.door_word("HISTORY", ["H", "I", "S", "T", "O", "R", "Y"], 4u64, .Marks(entities.release.shipped().len()), []),
+                        story: "Every night it remembers.",
                         title: "What changed, and what is planned.",
                         lead: "Newest first. The entry marked planned is not released.",
                         meta: "Current version ${shared.config.MATRIX_VERSION}",

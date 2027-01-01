@@ -5,7 +5,6 @@ priv struct Moment {
     id: str
     hour: str
     natural: u64
-    art: shared.art.Art
     ask: str
     answer: str
 }
@@ -14,7 +13,7 @@ priv fn moment(m: Moment, mut v: web.View<()>) {
     v.li(class: "moment") { v =>
         v.div(class: "moment__hour", decorative: true) { v =>
             shared.ui.vessel.render(
-                shared.ui.vessel.Word { id: m.id.clone(), text: m.hour.clone(), natural: m.natural, art: m.art, modifier: "vw--figure" },
+                shared.ui.vessel.Word { id: m.id.clone(), text: m.hour.clone(), natural: m.natural, modifier: "vw--figure" },
                 mut v,
             )
         }
@@ -30,10 +29,10 @@ pub fn render(mut v: web.View<()>) {
     v.section(class: "day wrap") { v =>
         v.h2(class: "display") { v => v.text("A day with it") }
         v.ol(class: "day__list") { v =>
-            moment(Moment { id: "h08", hour: "08", natural: 404u64, art: .Spiders, ask: "“My day.”", answer: "It gathers your events, your to-do list and unread mail into one answer. Mail and calendar need an app password." }, mut v)
-            moment(Moment { id: "h13", hour: "13", natural: 352u64, art: .Pumpkins, ask: "“Find out why the build fails on the server.”", answer: "The job goes to OpenCode in the background. The chat stays free and the result arrives by itself." }, mut v)
-            moment(Moment { id: "h15", hour: "15", natural: 337u64, art: .Chains, ask: "It writes first.", answer: "Every fifteen minutes it looks at what is new and messages you only when there is something to say. This check can read, never change." }, mut v)
-            moment(Moment { id: "h23", hour: "23", natural: 381u64, art: .Skulls, ask: "Quiet hours.", answer: "By default the background checks send nothing from 23:00 to 08:00." }, mut v)
+            moment(Moment { id: "h08", hour: "08", natural: 404u64, ask: "“My day.”", answer: "It gathers your events, your to-do list and unread mail into one answer. Mail and calendar need an app password." }, mut v)
+            moment(Moment { id: "h13", hour: "13", natural: 352u64, ask: "“Find out why the build fails on the server.”", answer: "The job goes to OpenCode in the background. The chat stays free and the result arrives by itself." }, mut v)
+            moment(Moment { id: "h15", hour: "15", natural: 337u64, ask: "It writes first.", answer: "Every fifteen minutes it looks at what is new and messages you only when there is something to say. This check can read, never change." }, mut v)
+            moment(Moment { id: "h23", hour: "23", natural: 381u64, ask: "Quiet hours.", answer: "By default the background checks send nothing from 23:00 to 08:00." }, mut v)
         }
     }
 }

@@ -1,11 +1,10 @@
-/// Memory, goals and safety, each spelled in a picture of itself.
+/// Memory, goals and safety, each spelled out large.
 namespace widgets.triptych
 
 priv struct Panel {
     id: str
     word: str
     natural: u64
-    art: shared.art.Art
     title: str
     note: str
 }
@@ -14,7 +13,7 @@ priv fn panel(p: Panel, mut v: web.View<()>) {
     v.cls("article", "trip") { v =>
         v.div(class: "trip__word") { v =>
             shared.ui.vessel.render(
-                shared.ui.vessel.Word { id: p.id.clone(), text: p.word.clone(), natural: p.natural, art: p.art, modifier: "" },
+                shared.ui.vessel.Word { id: p.id.clone(), text: p.word.clone(), natural: p.natural, modifier: "" },
                 mut v,
             )
         }
@@ -25,8 +24,8 @@ priv fn panel(p: Panel, mut v: web.View<()>) {
 
 pub fn render(mut v: web.View<()>) {
     v.section(class: "triptych wrap") { v =>
-        panel(Panel { id: "memory", word: "MEMORY", natural: 1465u64, art: .Skulls, title: "It remembers you.", note: "Facts and past conversations live in one SQLite file on your server. You can list them, search them and delete them." }, mut v)
-        panel(Panel { id: "goals", word: "GOALS", natural: 1116u64, art: .Tentacles, title: "It finishes long things.", note: "Give it a goal: it plans the steps, waits for events and asks you when it is stuck. You choose how much it does unasked." }, mut v)
-        panel(Panel { id: "safety", word: "SAFETY", natural: 1270u64, art: .Fangs, title: "It asks first.", note: "Destructive actions, and any change after reading someone else's text, wait for your yes. Code decides this, not the model." }, mut v)
+        panel(Panel { id: "memory", word: "MEMORY", natural: 1465u64, title: "It remembers you.", note: "Facts and past conversations live in one SQLite file on your server. You can list them, search them and delete them." }, mut v)
+        panel(Panel { id: "goals", word: "GOALS", natural: 1116u64, title: "It finishes long things.", note: "Give it a goal: it plans the steps, waits for events and asks you when it is stuck. You choose how much it does unasked." }, mut v)
+        panel(Panel { id: "safety", word: "SAFETY", natural: 1270u64, title: "It asks first.", note: "Destructive actions, and any change after reading someone else's text, wait for your yes. Code decides this, not the model." }, mut v)
     }
 }

@@ -18,7 +18,8 @@ impl shared.lib.page.Page for Docs {
             v.main(class: "site-main", id: "main") { v =>
                 widgets.page_masthead.render(
                     widgets.page_masthead.Masthead {
-                        word: "DOCS", natural: 893u64, art: .Hands,
+                        word: shared.art.door_word("DOCS", ["D", "O", "C", "S"], 1u64, .Key, []),
+                        story: "The house rules.",
                         title: "Find any command in a second.",
                         lead: "Type what you want to do. Lines starting with / go to the Telegram bot; the rest go to a terminal.",
                         meta: "",

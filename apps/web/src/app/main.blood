@@ -118,10 +118,6 @@ priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fai
 
     let css_url = site.add_css_bundle("matrix.css", CSS_FILES)?
     let wasm_url = site.add_island("command-search", wasm_path)?
-    for i in 0..shared.art.COUNT {
-        let art = shared.art.nth(i)
-        site.add_raw("art/${shared.art.name(art)}.svg", shared.art.render(art))
-    }
 
     add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url, wasm_url))
     add_page(mut site, pages.docs_page.Docs {}, make_ctx(origin, css_url, wasm_url))

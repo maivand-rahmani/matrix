@@ -1,6 +1,6 @@
 /* widget: hero */
 .hero { padding-top: 2vh; text-align: center }
-.hero__word { margin: 14px 0 clamp(36px, 8vw, 96px) }
+.hero__word { margin: 14px 0 18px }
 .hero__title { font-size: clamp(34px, 5vw, 60px) }
 .hero__lead { max-width: 56ch; margin: 20px auto 0; color: var(--muted) }
 .hero__need { margin-top: 20px; font-size: 14px; color: var(--muted) }
