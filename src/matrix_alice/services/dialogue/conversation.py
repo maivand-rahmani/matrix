@@ -25,8 +25,8 @@ from ...core.dialogue.commands import (
     normalize_command,
     strip_activation,
 )
-from ...core.dialogue.decisions import pick_ack, should_answer_directly
-from ...core.dialogue.voice_markup import WORKING_SOUND
+from ...core.dialogue.decisions import should_answer_directly
+from ...core.dialogue.voice_markup import WORKING_SILENCE, WORKING_SOUND
 from ...core.dialogue.models import (
     AgentOutcome,
     IncomingYandexRequest,
@@ -259,6 +259,7 @@ class ConversationService:
         agent_settings=None,
         voice_brain=None,
         line=None,
+        always_on=None,
     ):
         self.settings = settings
         self.registry = registry
@@ -279,6 +280,7 @@ class ConversationService:
         self.agent_settings = agent_settings
         self.voice_brain = voice_brain
         self.line = line
+        self.always_on = always_on
 
     # -- the direct line ---------------------------------------------------
 
@@ -912,10 +914,41 @@ class ConversationService:
                 log("agent settings apply failed", repr(exc))
         plain = normalize_command(command)
 
+        reply = self._always_on_words(user_id, plain)
+        if reply is not None:
+            return reply
         reply = self._on_line(st, request, command, plain)
         if reply is not None:
             return reply
         return self._route(st, request, command, plain, trace_id)
+
+    def _always_on_words(self, user_id, plain):
+        """Handle explicit mode controls before any model or memory work."""
+        controls = {
+            "включи постоянный режим": "enable",
+            "выключи постоянный режим": "disable",
+            "приостанови постоянный режим": "pause",
+            "возобнови постоянный режим": "resume",
+            "статус постоянного режима": "status",
+        }
+        action = controls.get(plain)
+        if action is None:
+            return None
+        if self.always_on is None:
+            return SpokenReply("Настройка постоянного режима недоступна.", end_session=False)
+        try:
+            operation = getattr(self.always_on, action)
+            state = operation() if action == "status" else operation(actor=f"yandex:{user_id}")
+        except Exception as exc:
+            log("always-on voice control failed", type(exc).__name__)
+            return SpokenReply("Не получилось изменить настройку постоянного режима.", end_session=False)
+        labels = {"off": "выключена", "on": "включена", "paused": "на паузе"}
+        label = labels.get(state.get("mode"), "неизвестна")
+        return SpokenReply(
+            f"Настройка постоянного режима {label}. "
+            "Автоматическое восстановление пока не работает.",
+            end_session=False,
+        )
 
     def _route(self, st, request, command, plain, trace_id: str = "") -> SpokenReply:
         user_id = st.user_id
@@ -1324,10 +1357,8 @@ class ConversationService:
                 )
                 return SpokenReply(answers.FAILED_INLINE_REPLY, end_session=False)
 
-        # Ack immediately; the chosen runner delivers the answer in background.
-        ack = pick_ack(decision)
-        if confirmed:
-            ack = answers.CONFIRM_ACK
+        # Show a silent pause immediately; the chosen runner delivers the
+        # answer in background.
         total_ms = int((time.perf_counter() - request_started) * 1000)
         path = "direct" if use_direct else "agent"
         log(
@@ -1347,7 +1378,11 @@ class ConversationService:
             detail="confirmed" if confirmed else ("background" if background else "async"),
             trace_id=trace_id,
         )
-        return SpokenReply(ack, end_session=not st.dialog_mode)
+        return SpokenReply(
+            answers.LINE_LISTEN_TEXT,
+            end_session=not st.dialog_mode,
+            tts=WORKING_SILENCE,
+        )
 
     def handle_test(self, data):
         """POST /test: start a task bypassing Yandex Dialogs."""

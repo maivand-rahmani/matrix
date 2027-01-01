@@ -1,8 +1,8 @@
 """The agent behind the Yandex skill.
 
 A skill has 4.5 seconds to answer and cannot speak unasked, so a quick answer
-is returned at once and a slow one is acknowledged, then delivered through the
-station (the same route the old pipeline used).
+is returned at once and a slow one gets a silent pause, then is delivered
+through the station (the same route the old pipeline used).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import time
 
 from ...core.dialogue import answers
 from ...core.dialogue.voice_markup import (
-    WORKING_SOUND,
+    WORKING_SILENCE,
     parse_pronunciations,
     punctuate_lines,
 )
@@ -26,10 +26,7 @@ from ..dialogue.line import PART_CHARS
 from .agent import BrainReply, BrainRequest, STOPPED_REPLY
 from .workspace import VOICE
 
-ACK_REPLY = "Секунду, делаю."
-QUEUED_REPLY = "Принято, сделаю следующим."
 IN_TELEGRAM = " Подробности в Telegram."
-PHONE_ACK_REPLY = "Секунду. Если не успею, пришлю ответ в Telegram."
 YES_NO_BUTTONS = ("Да", "Нет")
 WORKING_BUTTONS = ("Ответ", "Стоп")
 DETAILS_BUTTONS = ("Подробнее",)
@@ -210,13 +207,10 @@ class VoiceBrain:
         if text == "":
             return SpokenReply(STOPPED_REPLY)
         if text is None:
-            reply = QUEUED_REPLY if queued else ACK_REPLY
-            if phone and not queued:
-                reply = PHONE_ACK_REPLY
             return SpokenReply(
-                reply,
+                answers.LINE_LISTEN_TEXT,
                 end_session=not st.dialog_mode,
-                tts=WORKING_SOUND + reply,
+                tts=WORKING_SILENCE,
                 buttons=WORKING_BUTTONS,
             )
         st.last_answer = text

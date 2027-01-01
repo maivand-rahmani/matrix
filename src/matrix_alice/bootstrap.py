@@ -861,6 +861,8 @@ def build_application(settings: Settings | None = None) -> Application:
         opencode_go=opencode_go,
     )
 
+    from .services.dialogue.always_on import AlwaysOnService
+
     conversation = ConversationService(
         settings,
         registry,
@@ -879,6 +881,7 @@ def build_application(settings: Settings | None = None) -> Application:
         identity=identity_service,
         audit=audit_service,
         agent_settings=agent_settings,
+        always_on=AlwaysOnService(config_service),
     )
 
     def _executor(reminder):

@@ -17,7 +17,7 @@ GROUPS = (
     ("Start here", ("init", "onboard", "login", "config", "doctor")),
     ("Server", ("serve", "runtime", "logs", "update", "stats")),
     ("Assistant", ("chat", "screen", "goals", "memory", "events", "status", "history", "usage")),
-    ("Behaviour", ("models", "providers", "autonomy", "limits", "executor", "ext")),
+    ("Behaviour", ("models", "providers", "autonomy", "alwayson", "limits", "executor", "ext")),
     ("Devices", ("nodes", "node", "yandex")),
     ("For scripts", ("control", "command", "publish", "help")),
 )
@@ -73,6 +73,7 @@ AREAS = {
         "providers key NAME                            (typed here, hidden)",
     ),
     "autonomy": ("autonomy [off | observe | assist | act]",),
+    "alwayson": ("alwayson [status | on | off | pause | resume]",),
     "limits": ("limits [NAME NUMBER]",),
     "executor": ("executor [opencode | node:NAME | ext:NAME]",),
     "nodes": (

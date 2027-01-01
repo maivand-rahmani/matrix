@@ -40,6 +40,7 @@ models: roles · providers · list ПРОВАЙДЕР [фильтр] · refresh 
 providers: list · add ИМЯ openai|responses|anthropic АДРЕС [billing]
   enable/disable ИМЯ · billing ИМЯ subscription|paid|local|free
 autonomy [off|observe|assist|act] · limits [имя число]
+alwayson [status|on|off|pause|resume]
 executor [opencode|node:ИМЯ|ext:ИМЯ]
 nodes: list · pair · approve ИМЯ · allow/deny ИМЯ действие
   remove ИМЯ · run ИМЯ действие [ввод] · jobs · cancel N
@@ -100,6 +101,26 @@ class Console:
         if service is None:
             raise ConfigError(f"{what} сейчас выключены.")
         return service
+
+    def _area_alwayson(self, args, user, actor) -> Reply:
+        from ..dialogue.always_on import AlwaysOnService
+
+        service = AlwaysOnService(self.config)
+        action = args[0].lower() if args else "status"
+        methods = {
+            "status": service.status,
+            "on": lambda: service.enable(actor=actor),
+            "off": lambda: service.disable(actor=actor),
+            "pause": lambda: service.pause(actor=actor),
+            "resume": lambda: service.resume(actor=actor),
+        }
+        if action not in methods or len(args) > 1:
+            return Reply("alwayson [status|on|off|pause|resume]", ok=False)
+        state = methods[action]()
+        return Reply(
+            f"Always-On: настройка {state['mode']}; сессия {state['session']}.\n"
+            "Автоматическое восстановление ещё не подтверждено и не запускается."
+        )
 
     # -- goals --------------------------------------------------------------
 

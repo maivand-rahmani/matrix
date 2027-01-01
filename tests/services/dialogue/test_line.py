@@ -6,8 +6,12 @@ import unittest
 from matrix_alice.config import Settings
 from matrix_alice.core.dialogue import answers
 from matrix_alice.core.dialogue.models import IncomingYandexRequest
-from matrix_alice.core.dialogue.voice_markup import WORKING_SOUND, build_tts
-from matrix_alice.services.brain.voice import ACK_REPLY, VoiceBrain
+from matrix_alice.core.dialogue.voice_markup import (
+    WORKING_SILENCE,
+    WORKING_SOUND,
+    build_tts,
+)
+from matrix_alice.services.brain.voice import VoiceBrain
 from matrix_alice.services.dialogue import (
     ConversationService,
     ProcessedRequestTracker,
@@ -144,7 +148,10 @@ class LineTests(LineFixture):
 
         self.build(ScriptedModel(slow), wait=0.02)
         self.say("прямая линия")
-        self.assertEqual(self.say("подумай").text, ACK_REPLY)
+        reply = self.say("подумай")
+        self.assertEqual(reply.text, answers.LINE_LISTEN_TEXT)
+        self.assertEqual(reply.tts, WORKING_SILENCE)
+        self.assertFalse(reply.end_session)
         self.assertTrue(wait_until(lambda: self.sent == ["скажи ии агенту связь"]))
         self.assertEqual(self.delivery.answers, [])
         self.assertEqual(self.say("связь").text, "Готово.")

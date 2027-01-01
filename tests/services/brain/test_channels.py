@@ -1,16 +1,21 @@
+import json
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
+from unittest.mock import patch
 
 from matrix_alice.bootstrap import build_application
 from matrix_alice.config import Settings
 from matrix_alice.core.brain import Tool
 from matrix_alice.core.brain.tools import ACCESS_HOST
-from matrix_alice.core.dialogue.models import IncomingYandexRequest
+from matrix_alice.core.dialogue import answers
+from matrix_alice.core.dialogue.models import IncomingYandexRequest, SpokenReply
+from matrix_alice.core.dialogue.voice_markup import WORKING_SILENCE
 from matrix_alice.core.telegram.models import TelegramContext
 from matrix_alice.services.brain.telegram import TelegramBrainChannel
-from matrix_alice.services.brain.voice import ACK_REPLY, VoiceBrain, PHONE_ACK_REPLY
+from matrix_alice.services.brain.voice import VoiceBrain
 from matrix_alice.services.dialogue import (
     ConversationService,
     ProcessedRequestTracker,
@@ -22,6 +27,7 @@ from matrix_alice.services.telegram import (
     TelegramPolicy,
     TelegramReplyResponder,
 )
+from matrix_alice.web.http import AliceHTTPServer
 
 from .fakes import ScriptedModel, call, make_brain, text
 
@@ -277,7 +283,16 @@ class VoiceTests(unittest.TestCase):
             return text("Готово.")
 
         conversation, delivery, _ = self.conversation(ScriptedModel(slow), wait=0.02)
-        self.assertEqual(self.say(conversation, "подумай", 1).text, ACK_REPLY)
+        reply = self.say(conversation, "подумай", 1)
+        self.assertEqual(
+            reply,
+            SpokenReply(
+                answers.LINE_LISTEN_TEXT,
+                end_session=False,
+                tts=WORKING_SILENCE,
+                buttons=("Ответ", "Стоп"),
+            ),
+        )
         self.assertTrue(wait_until(lambda: delivery.answers == ["Готово."]))
 
     def test_formatted_answer_goes_to_telegram_and_is_summed_up_aloud(self):
@@ -312,8 +327,15 @@ class VoiceTests(unittest.TestCase):
                 "u", "s", 1, "подумай", "подумай", has_screen=True, on_phone=True
             )
         )
-        self.assertEqual(reply.text, PHONE_ACK_REPLY)
-        self.assertEqual(reply.buttons, ("Ответ", "Стоп"))
+        self.assertEqual(
+            reply,
+            SpokenReply(
+                answers.LINE_LISTEN_TEXT,
+                end_session=False,
+                tts=WORKING_SILENCE,
+                buttons=("Ответ", "Стоп"),
+            ),
+        )
         self.assertTrue(wait_until(lambda: telegram == ["Готово."]))
         self.assertEqual(delivery.answers, [])
         # «ответ» still works on the phone.
@@ -333,6 +355,88 @@ class VoiceTests(unittest.TestCase):
         conversation, _, _ = self.conversation(ScriptedModel(text("Помой окна.")))
         reply = self.say(conversation, "какие работы по дому посоветуешь", 1)
         self.assertEqual(reply.text, "Помой окна.")
+
+
+class WebhookPayloadTests(unittest.TestCase):
+    def test_waiting_reply_serializes_placeholder_silence_and_buttons(self):
+        gate = threading.Event()
+
+        def slow():
+            gate.wait(5)
+            return text("Готово.")
+
+        settings = Settings(direct_inline_wait_sec=0.02)
+        delivery = FakeDelivery()
+        brain = make_brain(ScriptedModel(slow), settings=settings)
+        voice = VoiceBrain(brain, delivery, settings)
+        conversation = ConversationService(
+            settings,
+            UserRegistry(None, settings),
+            ProcessedRequestTracker(),
+            None,
+            None,
+            voice_brain=voice,
+        )
+
+        class App:
+            pass
+
+        app = App()
+        app.conversation = conversation
+        server = AliceHTTPServer(("127.0.0.1", 0), app)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            payload = {
+                "meta": {
+                    "client_id": "ru.yandex.quasar.app/1.0",
+                    "interfaces": {"screen": {}},
+                },
+                "session": {
+                    "session_id": "s1",
+                    "message_id": 1,
+                    "user": {"user_id": "u"},
+                    "application": {"application_id": "app"},
+                },
+                "request": {
+                    "command": "подумай",
+                    "original_utterance": "подумай",
+                },
+            }
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{server.server_address[1]}/",
+                data=json.dumps(payload).encode(),
+                method="POST",
+                headers={"Content-Type": "application/json"},
+            )
+            with patch(
+                "matrix_alice.web.http.handler.log", lambda *a, **k: None
+            ):
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    status = resp.status
+                    body = json.loads(resp.read())
+        finally:
+            gate.set()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+        self.assertTrue(wait_until(lambda: delivery.answers == ["Готово."]))
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body,
+            {
+                "response": {
+                    "text": answers.LINE_LISTEN_TEXT,
+                    "end_session": False,
+                    "tts": WORKING_SILENCE,
+                    "buttons": [
+                        {"title": "Ответ", "hide": True},
+                        {"title": "Стоп", "hide": True},
+                    ],
+                },
+                "version": "1.0",
+            },
+        )
 
 
 class WiringTests(unittest.TestCase):

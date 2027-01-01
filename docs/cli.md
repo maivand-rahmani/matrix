@@ -124,11 +124,22 @@ From a checkout, or on a server with a readable `/etc/matrix-alice.env`, command
 | Memory, preferences and notifications | `memory`, `control memory/pref/notify/settings`, `screen memory`, `screen settings` |
 | Events and extensions | `events`, `publish`, `ext`, `control ext`, `screen server` |
 | Watch, weather, and connected speaker | `control watch/weather/speaker`, `screen weather`, `login`, `yandex` |
+| Always-On preference (experimental) | `alwayson status/on/off/pause/resume` |
 | Telegram profile linking | `control profile link/unlink` for a configured Telegram owner. Telegram is needed to redeem a Telegram link. |
 | Text workflows and exports | `command` reuses the existing jobs, sessions, search, notes, templates, digest, audit, and export commands. Redirect an export to a file with `matrix command export notes json > notes.json`. |
 | Updates | `update` updates this computer and `update main` the main server; `--check` only reports. `--repo FOLDER` and `--pip` choose what to update on this computer. See [Update](#update). |
 
 Use `matrix control --help` and `matrix control FAMILY --help` to browse the operation catalog. Pass string arguments as `KEY=VALUE` and structured arguments as `--input-json OBJECT`. Use `--input-json -` to pass an object on stdin. Live commands support JSON output and return a nonzero exit code when an operation is refused.
+
+`matrix alwayson` currently stores an experimental desired state only. It does
+not start keep-alive or reconnection, and the actual skill session is unknown.
+In particular, `on` is not a promise that the Station is listening. `off`
+persists across restarts and `resume` cannot override an explicit `off`.
+See [Always-On investigation](always-on-research.md) for device observations.
+The same preference is available to the owner in a private Telegram chat as
+`/matrix alwayson status` (or `on`, `off`, `pause`, `resume`). Voice commands
+such as «выключи постоянный режим» change the preference, not the unimplemented
+automatic recovery.
 
 ```text
 matrix --env-file ./local-matrix/.env control --json task add "text=Review the release"
