@@ -2,6 +2,7 @@
 # Matrix installer.
 #
 #   ./install.sh                  server: ask for your keys, then docker compose up
+#   ./install.sh --cli            install only the user-local matrix command
 #   ./install.sh update           pull the newest code and restart
 #   ./install.sh uninstall        stop Matrix; your settings and data stay
 #   ./install.sh --node --server URL --code CODE [--name N] [--allow-shell]
@@ -167,6 +168,76 @@ prepare_data() {
   fi
 }
 
+# ── user command ────────────────────────────────────────────────────────────
+
+cli_path_line() {
+  local file="$1" line="$2"
+  mkdir -p "$(dirname "$file")"
+  if ! grep -Fxq "$line" "$file" 2>/dev/null; then
+    printf '\n# Matrix CLI\n%s\n' "$line" >>"$file"
+  fi
+}
+
+configure_cli_path() {
+  local bin="$HOME/.local/bin" profile
+  local login_line='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$PATH:$HOME/.local/bin" ;; esac'
+  case ":${PATH}:" in *":$bin:"*) return ;; esac
+  local shell="${SHELL:-sh}"
+  case "${shell##*/}" in
+    fish)
+      cli_path_line "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/matrix-cli.fish" \
+        'contains -- "$HOME/.local/bin" $PATH; or set -gx PATH $PATH "$HOME/.local/bin"'
+      ;;
+    zsh) cli_path_line "${ZDOTDIR:-$HOME}/.zshrc" "$login_line" ;;
+    bash)
+      cli_path_line "$HOME/.bashrc" "$login_line"
+      for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        [ -f "$profile" ] && break
+      done
+      cli_path_line "$profile" "$login_line"
+      ;;
+    *) cli_path_line "$HOME/.profile" "$login_line" ;;
+  esac
+  t "Откройте новый терминал, чтобы выполнить matrix." \
+    "Open a new terminal to use matrix."
+}
+
+install_cli() {
+  local mode="$1" bin="$HOME/.local/bin" launcher temporary marker
+  launcher="$bin/matrix"
+  marker="$(printf '# Matrix CLI checkout: %q' "$DIR")"
+  if [ -L "$launcher" ] || { [ -e "$launcher" ] && ! grep -Fxq "$marker" "$launcher"; }; then
+    t "Файл $launcher уже существует. Оставляю его." \
+      "$launcher already exists and belongs to another installation. It was kept."
+    return
+  fi
+  mkdir -p "$bin"
+  temporary="$(mktemp "$bin/.matrix.XXXXXX")"
+  {
+    printf '#!/usr/bin/env bash\n%s\n' "$marker"
+    if [ "$mode" = docker ]; then
+      printf 'cd %q || exit 1\n' "$DIR"
+      cat <<'LAUNCHER'
+if [ "${1:-}" = update ]; then
+  shift
+  exec bash ./install.sh --cli-update "$@"
+fi
+if [ -t 0 ] && [ -t 1 ]; then
+  exec docker compose exec -e PORT=8080 app python3 -m matrix_alice "$@"
+fi
+exec docker compose exec -T -e PORT=8080 app python3 -m matrix_alice "$@"
+LAUNCHER
+    else
+      printf 'export PYTHONPATH=%q${PYTHONPATH:+:"$PYTHONPATH"}\n' "$DIR/src"
+      printf 'exec %q -m matrix_alice "$@"\n' "$PYTHON_BIN"
+    fi
+  } >"$temporary"
+  chmod 755 "$temporary"
+  mv -f "$temporary" "$launcher"
+  configure_cli_path
+  t "CLI: $launcher" "CLI installed at $launcher"
+}
+
 # ── server ──────────────────────────────────────────────────────────────────
 
 compose() { (cd "$DIR" && docker compose "$@" </dev/null); }
@@ -192,8 +263,13 @@ install_server() {
       "Put OPENCODE_GO_API_KEY into $DIR/.env and run ./install.sh again."
     exit 1
   fi
+  if ! grep -q '^MATRIX_CLI_TOKEN=' "$DIR/.env"; then
+    chmod go-rwx "$DIR/.env"
+    set_env MATRIX_CLI_TOKEN "$(od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]')"
+  fi
   prepare_data
   compose up -d --build --wait
+  install_cli docker
   t "Проверка настроек:" "Checking the settings:"
   compose exec -T app python3 -m matrix_alice doctor ||
     t "Внимание: строки missing выше нужно исправить." "Note: fix the lines marked missing above."
@@ -349,6 +425,7 @@ install_node() {
       die "узел не подключён: добавьте --server и --code" "not joined yet: add --server and --code"
   fi
   start_node_service
+  install_cli source
 }
 
 remove_node_service() {
@@ -377,10 +454,51 @@ update() {
     # The new installer, not the one already read into memory.
     exec bash "$DIR/install.sh"
   fi
-  t "Обновлено." "Updated."
+  exec bash "$DIR/install.sh" --cli
+}
+
+cli_update() {
+  local apply=0 json=0 branch remote ref current upstream status
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --apply) apply=1 ;;
+      --json) json=1 ;;
+      -h | --help)
+        printf '%s\n' 'Usage: matrix update [--apply | --json]'
+        return
+        ;;
+      *) die "неизвестный параметр $1" "unknown option $1" ;;
+    esac
+    shift
+  done
+  if [ "$apply" = 1 ]; then
+    [ "$json" = 0 ] || die "для обновления Compose уберите --json" "omit --json when rebuilding the Compose service"
+    [ -z "$(git -C "$DIR" status --porcelain)" ] ||
+      die "сначала сохраните локальные изменения" "commit or stash local changes before updating"
+    update
+    return
+  fi
+  branch="$(git -C "$DIR" branch --show-current)"
+  remote="$(git -C "$DIR" config --get "branch.$branch.remote")"
+  ref="$(git -C "$DIR" config --get "branch.$branch.merge")"
+  current="$(git -C "$DIR" rev-parse HEAD)"
+  upstream="$(git -C "$DIR" ls-remote --exit-code "$remote" "$ref")"
+  upstream="${upstream%%[[:space:]]*}"
+  status=current
+  [ "$current" = "$upstream" ] || status=different
+  if [ "$json" = 1 ]; then
+    printf '{"mode":"compose","current":"%s","upstream":"%s","status":"%s"}\n' "$current" "$upstream" "$status"
+  else
+    printf 'Matrix %s (local %s, upstream %s)\n' "$status" "$current" "$upstream"
+  fi
 }
 
 uninstall() {
+  local launcher="$HOME/.local/bin/matrix" marker
+  marker="$(printf '# Matrix CLI checkout: %q' "$DIR")"
+  if [ ! -L "$launcher" ] && grep -Fxq "$marker" "$launcher" 2>/dev/null; then
+    rm -f "$launcher"
+  fi
   remove_node_service
   if [ -f "$DIR/.env" ]; then
     need_docker
@@ -391,14 +509,23 @@ uninstall() {
 }
 
 usage() {
-  t "Использование: ./install.sh [update | uninstall | --node --server URL --code CODE ...]" \
-    "Usage: ./install.sh [update | uninstall | --node --server URL --code CODE ...]"
+  t "Использование: ./install.sh [--cli | update | uninstall | --node --server URL --code CODE ...]" \
+    "Usage: ./install.sh [--cli | update | uninstall | --node --server URL --code CODE ...]"
 }
 
 main() {
   DIR="$(own_clone)" || bootstrap "$@"
   case "${1:-}" in
     "") install_server ;;
+    --cli)
+      if [ -f "$DIR/.env" ]; then
+        install_cli docker
+      else
+        PYTHON_BIN="$(find_python)"
+        install_cli source
+      fi
+      ;;
+    --cli-update) shift; cli_update "$@" ;;
     update) update ;;
     uninstall) uninstall ;;
     --node)

@@ -2,9 +2,28 @@
 
 The Python package installs both `matrix` and `matrix-alice`. With a source checkout, `python -m matrix_alice` uses the same CLI after installation.
 
+## Use Matrix from any terminal
+
+On Linux and macOS, the repository installer puts `matrix` in `~/.local/bin` for Docker and node installs. It adds that directory to new Bash, Zsh, or Fish sessions when needed. Open a new terminal and run:
+
+```text
+matrix --help
+matrix runtime status --json
+matrix node --help
+```
+
+For an existing Docker checkout, run `./install.sh --cli` to install the launcher without restarting the server. Run `./install.sh` if the server still needs a CLI token. The launcher connects to the existing Compose service from any directory. Use `matrix update` to check the checkout and `matrix update --apply` to update and rebuild it.
+
 ## Native setup on Linux, macOS, and Windows
 
-From the repository directory, install with `python -m pip install .` inside a virtual environment. Then run:
+With [pipx](https://pipx.pypa.io/) installed, run these from the repository directory to install the command for your user:
+
+```text
+pipx install .
+pipx ensurepath
+```
+
+Open a new terminal after `pipx ensurepath`. You can also use `python -m pip install .` inside a virtual environment and activate that environment whenever you use Matrix. Then run:
 
 ```text
 matrix onboard ./local-matrix
