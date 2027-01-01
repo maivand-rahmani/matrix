@@ -388,6 +388,7 @@ class PrepareValidationTests(TaskServiceCase):
                 "models",
                 "targets",
                 "auto_model",
+                "outdated_nodes",
             },
         )
         self.assertTrue(result["available"])
@@ -1579,6 +1580,7 @@ class FailClosedTests(TaskServiceCase):
                 "models": [],
                 "targets": [],
                 "auto_model": None,
+                "outdated_nodes": [],
             },
         )
         self.assert_run_error("unavailable", empty.prepare, OWNER, {"task": "x"})
@@ -1608,6 +1610,7 @@ class FailClosedTests(TaskServiceCase):
                         "models": [],
                         "targets": [],
                         "auto_model": None,
+                        "outdated_nodes": [],
                     },
                 )
                 self.assert_run_error(
@@ -1650,6 +1653,7 @@ class FailClosedTests(TaskServiceCase):
                 "models": [],
                 "targets": [],
                 "auto_model": None,
+                "outdated_nodes": [],
             },
         )
         self.assert_run_error(
@@ -1964,12 +1968,14 @@ class NodeBrowseAndTargetTests(NodeTaskCase):
             ],
         )
         self.clock.now += 100.0
+        self.assertEqual(options["outdated_nodes"], ["oldnode"])
         offline = self.service.options(OWNER)
         laptop = next(
             item for item in offline["targets"] if item["id"] == "node:laptop"
         )
         self.assertFalse(laptop["online"])
         self.assertEqual(laptop["working_dir"], "/Users/me/work")
+        self.assertEqual(offline["outdated_nodes"], ["oldnode"])
 
     def test_target_validation_checks_approval_opencode_and_protocol(self):
         self.register_node("oldnode", protocol="1")

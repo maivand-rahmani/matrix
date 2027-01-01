@@ -219,6 +219,15 @@ class NodeService:
             and self.supports_protocol(node)
         ]
 
+    def outdated_opencode_nodes(self) -> list:
+        """Approved devices with OpenCode that still run an old node agent."""
+        return [
+            node for node in self.store.nodes()
+            if node.status == APPROVED
+            and OPENCODE in node.usable()
+            and not self.supports_protocol(node)
+        ]
+
     def wait_for_job(self, job_id, timeout: float = 5.0):
         """Wait until a node job ends or the timeout passes; return the job."""
         try:

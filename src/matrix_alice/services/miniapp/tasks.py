@@ -893,7 +893,25 @@ class MiniAppTaskService:
             "models": [],
             "targets": [],
             "auto_model": None,
+            "outdated_nodes": [],
         }
+
+    def _outdated_node_names(self) -> list[str]:
+        if self.nodes is None:
+            return []
+        finder = getattr(self.nodes, "outdated_opencode_nodes", None)
+        if not callable(finder):
+            return []
+        try:
+            nodes = finder()
+        except Exception:
+            return []
+        names: set[str] = set()
+        for node in nodes or []:
+            name = str(getattr(node, "name", "") or "").strip()
+            if name:
+                names.add(name)
+        return sorted(names)
 
     def options(self, owner_id) -> dict:
         _require_owner(owner_id)
@@ -908,6 +926,7 @@ class MiniAppTaskService:
             return self._unavailable_options()
         except Exception:
             return self._unavailable_options()
+        outdated_nodes = self._outdated_node_names()
         agent_items: list[dict] = []
         seen_agents: set[str] = set()
         for agent in agents:
@@ -942,6 +961,7 @@ class MiniAppTaskService:
             "models": model_items,
             "targets": targets,
             "auto_model": auto_model,
+            "outdated_nodes": outdated_nodes,
         }
 
     def _prepare_payload(self, payload, *, force_catalog=False) -> dict:

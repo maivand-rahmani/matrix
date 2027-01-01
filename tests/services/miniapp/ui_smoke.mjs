@@ -381,9 +381,13 @@ function pagePickRow(label) {
   return row;
 }
 function pickerItem(name) {
-  const item = allEls(sheetEl()).find((el) => el.tagName === "BUTTON"
-    && el.className.split(/\s+/).includes("picker-item")
-    && el.textContent.includes(name));
+  const items = allEls(sheetEl()).filter((el) => el.tagName === "BUTTON"
+    && el.className.split(/\s+/).includes("picker-item"));
+  const exact = items.find((el) => {
+    const label = el.querySelector(".picker-name");
+    return label && label.textContent === name;
+  });
+  const item = exact || items.find((el) => el.textContent.includes(name));
   assert(item, "picker item " + name);
   return item;
 }
@@ -491,6 +495,15 @@ function selectOptions(select) {
   return select.children.filter((c) => c.tagName === "OPTION")
     .map((option) => [option.value, option.textContent]);
 }
+function chooseComposer(label, name) {
+  sheetPickRow(label).click();
+  pickerItem(name).click();
+}
+function pickerItemNames() {
+  return allEls(sheetEl())
+    .filter((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("picker-item"))
+    .map((el) => el.querySelector(".picker-name").textContent);
+}
 
 async function openComposer(browse) {
   enqueue("run.options", optionsResponse());
@@ -501,7 +514,10 @@ async function openComposer(browse) {
   await tick(30);
   const sheet = sheetEl();
   assert(sheet && sheet.querySelector("textarea"), "composer sheet open");
-  assert(selectByPrefix("agent-target-") && selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "composer catalog rendered");
+  assert(sheetPickRow(T.t("agent_target")) && sheetPickRow(T.t("agent_agent")) && sheetPickRow(T.t("agent_model")), "composer catalog rendered");
+  assert(sheet.querySelectorAll("select").length === 0, "composer uses tappable rows instead of native selects");
+  assert(textOf(sheetPickRow(T.t("agent_model"))).includes(T.t("agent_model_auto_resolved", { name: AUTO_MODEL.name, key: AUTO_MODEL.key })), "model row resolves auto model name");
+  assert(sheet.textContent.includes(T.t("agent_model_list_hint", { n: MODELS.length })), "model row shows available model count");
   const workDir = sheet.querySelector(".agent-dir-input");
   assert(workDir && workDir.value === "/srv/work", "composer shows selected working directory");
   assert(sheet.textContent.includes(T.t("agent_working_dir_hint")), "composer working directory hint shown");
@@ -575,22 +591,85 @@ enqueue("run.browse", browseResponse());
 layerButton("Try again").click();
 await tick(30);
 assert(countReq("run.options") === optionReqsBefore + 1, "options retry called once");
-assert(selectByPrefix("agent-target-") && selectByPrefix("agent-agent-") && selectByPrefix("agent-model-"), "catalog renders after retry");
-const targetSelect = selectByPrefix("agent-target-");
-const agentSelect = selectByPrefix("agent-agent-");
-const modelSelect = selectByPrefix("agent-model-");
-assert(selectValues(targetSelect).join("|") === "server|node:laptop|node:mac", "target values include server and nodes");
-assert(selectOptions(targetSelect).map((row) => row[1]).join("|") ===
+assert(sheetPickRow(T.t("agent_target")) && sheetPickRow(T.t("agent_agent")) && sheetPickRow(T.t("agent_model")), "catalog renders after retry");
+assert(sheetEl().querySelectorAll("select").length === 0, "composer uses tappable rows instead of native selects");
+assert(textOf(sheetPickRow(T.t("agent_target"))).includes(T.t("agent_target_server")), "server is the default target");
+assert(textOf(sheetPickRow(T.t("agent_model"))).includes(T.t("agent_model_auto_resolved", { name: AUTO_MODEL.name, key: AUTO_MODEL.key })), "auto model name visible without opening picker");
+assert(sheetText().includes(T.t("agent_model_list_hint", { n: MODELS.length })), "model count hint shown");
+const optionsBeforePicker = countReq("run.options");
+const browseBeforePicker = countReq("run.browse");
+sheetPickRow(T.t("agent_target")).click();
+await tick(5);
+assert(pickerItemNames().join("|") ===
   [T.t("agent_target_server"), "laptop", T.t("agent_target_offline_name", { name: "mac" })].join("|"),
-  "target labels mark offline nodes");
-assert(targetSelect.value === "server", "server is the default target");
-assert(selectValues(agentSelect).join("|") === "|build|plan", "agent catalog values are live ids");
-assert(selectValues(modelSelect).join("|") === "|acme/fast|acme/think|acme/wide", "model catalog values are live keys");
+  "target picker labels mark offline nodes");
+assert(pickerItem(T.t("agent_target_server")).getAttribute("aria-pressed") === "true", "current target marked");
+assert(pickerItem("laptop").getAttribute("aria-pressed") === "false", "other target not marked");
+assert(!dirInput(), "form fields hidden while picker open");
+assert(sheetEl().querySelector("textarea").closest(".agent-block").hidden, "task block hidden while picker open");
+layerButton(T.t("picker_back")).click();
+await tick(5);
+assert(sheetPickRow(T.t("agent_target")) && sheetEl().querySelector("textarea").value === "Keep me", "picker back restores composer with typed task");
+assert(countReq("run.options") === optionsBeforePicker && countReq("run.browse") === browseBeforePicker, "inline picker keeps loaded options and browse");
+sheetPickRow(T.t("agent_agent")).click();
+await tick(5);
+assert(pickerItemNames().join("|") === [T.t("agent_auto"), "Builder", "Planner"].join("|"), "agent picker lists Auto and live agents");
+layerButton(T.t("picker_back")).click();
+await tick(5);
+sheetPickRow(T.t("agent_model")).click();
+await tick(5);
+assert(pickerItemNames().join("|") === [T.t("agent_auto"), "Acme Fast", "Acme Think", "Acme Wide"].join("|"), "model picker lists Auto and all live models");
+assert(sheetEl().querySelector(".picker-search").hidden, "short picker hides search");
+layerButton(T.t("picker_back")).click();
+await tick(5);
 assert(dirInput().value === "/srv/work", "composer shows target default directory in editable input");
 assert(sheetText().includes(T.t("agent_working_dir_hint")) && sheetText().includes(T.t("agent_target_hint")), "directory and target help shown");
 assert(browseText().includes("app") && browseText().includes("docs"), "folder preview shown after options retry");
 assert(sameJson(lastReq("run.browse").args, { target: "server", path: "/srv/work" }), "initial browse uses server default directory");
 assert(!textOf(view()).includes("progress"), "no fake progress on work page");
+await closeComposerWithButton();
+resetAgentDraft();
+
+/* ---------- 1b. many models search and outdated node warning ---------- */
+const bigModels = MODELS.concat([
+  { key: "zeta/one", name: "Zeta One", variants: [] },
+  { key: "zeta/two", name: "Zeta Two", variants: ["fast"] },
+  { key: "zeta/three", name: "Zeta Three", variants: [] },
+  { key: "zeta/four", name: "Zeta Four", variants: [] },
+  { key: "zeta/five", name: "Zeta Five", variants: [] },
+  { key: "zeta/six", name: "Zeta Six", variants: [] },
+]);
+enqueue("run.options", Object.assign(optionsResponse(), {
+  models: bigModels,
+  targets: [{ id: "server", name: "server", online: true, working_dir: "/srv/work" }],
+  outdated_nodes: ["macbook-air-maivand-1"],
+}));
+enqueue("run.browse", browseResponse());
+pageButton("New agent task").click();
+await tick(30);
+assert(sheetText().includes(T.t("agent_target_outdated_nodes", { names: "macbook-air-maivand-1" })), "outdated node warning shown");
+assert(sheetText().includes(T.t("agent_model_list_hint", { n: bigModels.length })), "large model catalog count shown");
+const optionsBeforeBigPicker = countReq("run.options");
+sheetPickRow(T.t("agent_target")).click();
+await tick(5);
+const outdatedItem = pickerItem("macbook-air-maivand-1");
+assert(outdatedItem.disabled, "outdated node shown disabled in target picker");
+assert(outdatedItem.textContent.includes(T.t("agent_target_needs_update")), "outdated node explains update");
+layerButton(T.t("picker_back")).click();
+await tick(5);
+sheetPickRow(T.t("agent_model")).click();
+await tick(5);
+const searchBox = sheetEl().querySelector(".picker-search");
+assert(searchBox && !searchBox.hidden, "model picker shows search for many models");
+const modelSearch = searchBox.querySelector("input");
+modelSearch.value = "zeta";
+modelSearch.dispatch("input");
+await tick(5);
+assert(sheetText().includes("Zeta One") && !sheetText().includes("Acme Fast"), "model search filters list");
+pickerItem("Zeta One").click();
+assert(T.store.agentDraft.model === "zeta/one", "searchable model picker updates draft");
+assert(countReq("run.options") === optionsBeforeBigPicker, "picker selection does not refetch options");
+assert(textOf(sheetPickRow(T.t("agent_model"))).includes("Zeta One"), "picked model shown on row");
 await closeComposerWithButton();
 resetAgentDraft();
 
@@ -675,10 +754,10 @@ let sheet = await openComposer();
     target: "node:laptop", path: "/Users/me/work", directory: "/Users/me/work",
     entries: [{ name: "project", path: "/Users/me/work/project" }],
   }));
-  setSelect("agent-target-", "node:laptop");
+  chooseComposer(T.t("agent_target"), "laptop");
   await tick(30);
   assert(T.store.agentDraft.target === "node:laptop" && T.store.agentDraft.working_dir === "/Users/me/work", "node target resets directory");
-  assert(dir.value === "/Users/me/work", "node directory input filled");
+  assert(dirInput().value === "/Users/me/work", "node directory input filled");
   assert(sameJson(lastReq("run.browse").args, { target: "node:laptop", path: "/Users/me/work" }), "node browse uses selected target");
   assert(browseText().includes("project"), "node directory preview rendered");
 
@@ -707,21 +786,21 @@ let sheet = await openComposer();
 
   /* Offline node is selectable, explains missing browse, keeps path editable. */
   enqueue("run.browse", { ok: false, say: "node_offline", code: "node_offline" });
-  setSelect("agent-target-", "node:mac");
+  chooseComposer(T.t("agent_target"), T.t("agent_target_offline_name", { name: "mac" }));
   await tick(30);
   assert(T.store.agentDraft.target === "node:mac", "offline node selectable");
-  assert(dir.value === "/Users/me/offline", "offline node resets to its directory");
+  assert(dirInput().value === "/Users/me/offline", "offline node resets to its directory");
   assert(sheetText().includes(T.t("agent_target_offline_hint")), "offline target warning shown");
   assert(browseText().includes(T.t("browse_node_offline")), "offline browse error explained");
-  assert(!dir.disabled, "offline node directory remains editable");
+  assert(!dirInput().disabled, "offline node directory remains editable");
   fillTask("offline queue task");
   assert(!layerButton("Review").disabled, "offline node can still prepare/queue");
 
   /* Switching back to server resets directory and preview again. */
   enqueue("run.browse", browseResponse());
-  setSelect("agent-target-", "server");
+  chooseComposer(T.t("agent_target"), T.t("agent_target_server"));
   await tick(30);
-  assert(T.store.agentDraft.target === "server" && dir.value === "/srv/work", "server target resets directory");
+  assert(T.store.agentDraft.target === "server" && dirInput().value === "/srv/work", "server target resets directory");
   assert(sheetText().includes(T.t("agent_target_hint")), "server target hint restored");
   assert(browseText().includes("docs"), "server preview restored");
 }
@@ -745,11 +824,11 @@ assert(sheetText().includes(exactTask.length + " / 4000"), "character counter up
   effortRadio("max").click();
   assert(T.store.agentDraft.effort === "max", "variant click updates effort");
 
-  setSelect("agent-agent-", "build");
-  setSelect("agent-model-", "acme/fast");
+  chooseComposer(T.t("agent_agent"), "Builder");
+  chooseComposer(T.t("agent_model"), "Acme Fast");
   assert(T.store.agentDraft.effort === "", "switching model clears old effort");
   assert(effortRadios().length === 0 && sheetText().includes(T.t("agent_effort_none")), "model without variants shows no effort choices");
-  setSelect("agent-model-", "acme/think");
+  chooseComposer(T.t("agent_model"), "Acme Think");
   assert(effortRadios().map((el) => el.textContent.trim()).join("|") ===
     [T.t("agent_model_default"), "fast", "max"].join("|"), "explicit model shows its own variants");
   assert(T.store.agentDraft.effort === "", "model switch leaves default effort");
@@ -839,8 +918,8 @@ resetAgentDraft();
 /* ---------- 3. malformed preview fails closed; prepare error translations ---------- */
 await openComposer();
 fillTask("Draft task");
-setSelect("agent-agent-", "build");
-setSelect("agent-model-", "acme/think");
+chooseComposer(T.t("agent_agent"), "Builder");
+chooseComposer(T.t("agent_model"), "Acme Think");
 effortRadio("max").click();
 assert(T.store.agentDraft.target === "server" && T.store.agentDraft.working_dir === "/srv/work" &&
   T.store.agentDraft.effort === "max" && T.store.agentDraft.model === "acme/think" &&
@@ -928,8 +1007,8 @@ resetAgentDraft();
 /* ---------- 4. no draft fallback; confirmation_unknown; replay; unavailable uncertain; auto model ---------- */
 await openComposer();
 fillTask("Draft task");
-setSelect("agent-agent-", "build");
-setSelect("agent-model-", "acme/think");
+chooseComposer(T.t("agent_agent"), "Builder");
+chooseComposer(T.t("agent_model"), "Acme Think");
 effortRadio("max").click();
 const prepareBeforeNoFallback = countReq("run.prepare");
 enqueue("run.prepare", previewResponse({
@@ -978,10 +1057,10 @@ assert(textOf(doc.getElementById("toast")).includes(T.t("agent_started")), "succ
 /* Auto model uses its real variants/default; empty values display Auto. */
 resetAgentDraft();
 await openComposer();
-setSelect("agent-model-", "acme/think");
+chooseComposer(T.t("agent_model"), "Acme Think");
 effortRadio("max").click();
 assert(T.store.agentDraft.effort === "max", "variant chosen before resetting model");
-setSelect("agent-model-", "");
+chooseComposer(T.t("agent_model"), T.t("agent_auto"));
 assert(T.store.agentDraft.model === "" && T.store.agentDraft.effort === "", "switching to auto model clears variant");
 assert(effortRadios().map((el) => el.textContent.trim()).join("|") ===
   [T.t("agent_effort_default_named", { value: "max" }), "fast", "max"].join("|"), "auto model shows catalog variants again");
@@ -1387,7 +1466,7 @@ enqueue("run.options", Object.assign(optionsResponse(), {
 }));
 pageButton("New agent task").click();
 await tick(30);
-assert(selectByPrefix("agent-target-") && dirInput(), "blank-default composer renders target and directory");
+assert(sheetPickRow(T.t("agent_target")) && dirInput(), "blank-default composer renders target and directory");
 assert(dirInput().value === "", "blank default directory starts empty");
 assert(sheetText().includes(T.t("agent_working_dir_hint")), "directory help shown for blank default");
 assert(layerButton("Review").disabled, "review disabled with empty directory");
@@ -1425,6 +1504,11 @@ enqueue("run.options", Object.assign(optionsResponse(), { working_dir: 42 }));
 pageButton("New agent task").click();
 await tick(30);
 assert(sheetText().includes(T.t("agent_options_error")) || sheetText().includes(T.t("agent_unavailable")), "malformed working_dir rejected");
+await closeComposerWithButton();
+enqueue("run.options", Object.assign(optionsResponse(), { outdated_nodes: "old-node" }));
+pageButton("New agent task").click();
+await tick(30);
+assert(sheetText().includes(T.t("agent_options_error")), "malformed outdated_nodes rejected");
 await closeComposerWithButton();
 
 /* ---------- 10. Work tabs, richer goals and Today notes/calendar ---------- */

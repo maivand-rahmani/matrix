@@ -95,3 +95,13 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 .agent-effort-grid{margin-top:8px}
 .agent-effort-grid .choice-item{min-height:40px;justify-content:center;text-align:center}
 .agent-effort-grid .choice-item.on{border-color:var(--accent-line);background:var(--accent-soft);color:var(--red-text)}
+
+.agent-catalog .agent-pick{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);padding:10px 12px;margin-top:8px}
+.agent-catalog .agent-pick:active,.agent-catalog .agent-pick:hover{background:var(--surface-2)}
+.agent-catalog .agent-pick .pick-sub{overflow-wrap:anywhere}
+.agent-picker-head{align-items:center}
+.agent-picker-head .btn{flex:none}
+.agent-catalog .picker-search{margin-top:8px}
+.agent-catalog .picker-item:disabled{opacity:.55;cursor:default}
+.agent-catalog .picker-item:disabled:active,.agent-catalog .picker-item:disabled:hover{background:transparent}
+.agent-target-outdated{margin-top:8px}

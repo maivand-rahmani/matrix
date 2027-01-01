@@ -13,6 +13,17 @@ import {
 const formOption = (value, label) => ({ value, label });
 const BROWSE_DELAY_MS = 180;
 
+const PROVIDER_LABELS = {
+  "opencode-go": "OpenCode Go",
+  openai: "OpenAI",
+  opencode: "OpenCode",
+  anthropic: "Anthropic",
+  openrouter: "OpenRouter",
+  chatgpt: "ChatGPT",
+  ollama: "Ollama",
+  lmstudio: "LM Studio",
+};
+
 export function createComposer({
   t,
   h,
@@ -45,19 +56,17 @@ export function createComposer({
       task: "agent-task-" + seq,
       count: "agent-count-" + seq,
       hint: "agent-hint-" + seq,
-      target: "agent-target-" + seq,
       targetHelp: "agent-target-help-" + seq,
       dir: "agent-dir-" + seq,
       dirHelp: "agent-dir-help-" + seq,
       effort: "agent-effort-" + seq,
-      agent: "agent-agent-" + seq,
-      model: "agent-model-" + seq,
     };
     let alive = true, options = null, optionsStatus = "loading", optionsError = "";
     let optionsTicket = 0, preparing = false;
-    let targetSelect = null, targetNote = null, dirInput = null, dirPreview = null;
-    let agentSelect = null, modelSelect = null, effortBox = null;
+    let targetNote = null, dirInput = null, dirPreview = null, effortBox = null;
     let effortButtons = [], effortChoices = [];
+    let pickerKind = "", pickerQuery = "", pickerSearchInput = null;
+    let formErrorText = "";
     let browseTimer = null, browseSeq = 0, browseStatus = "idle", browseData = null, browseError = "";
 
     const count = h("span", { class: "char-count", id: ids.count }, "0 / " + AGENT_LIMIT);
@@ -98,13 +107,20 @@ export function createComposer({
     const errorBox = h("div", { class: "callout bad agent-error", role: "alert", hidden: true });
 
     function setFormError(text) {
-      if (!text) {
-        errorBox.hidden = true;
+      formErrorText = text ? String(text) : "";
+      if (!formErrorText) {
         errorBox.replaceChildren();
-        return;
+      } else {
+        errorBox.replaceChildren(icon("alert"), h("p", { class: "pre" }, formErrorText));
       }
-      errorBox.replaceChildren(icon("alert"), h("p", { class: "pre" }, text));
-      errorBox.hidden = false;
+      errorBox.hidden = !!pickerKind || !formErrorText;
+    }
+
+    function syncPickerChrome() {
+      const active = !!pickerKind;
+      taskBlock.hidden = active;
+      actions.hidden = active;
+      errorBox.hidden = active || !formErrorText;
     }
 
     function clearBrowseTimer() {
@@ -152,6 +168,10 @@ export function createComposer({
     function targetOptionLabel(item) {
       if (item.id === "server") return t("agent_target_server");
       return item.online ? item.name : t("agent_target_offline_name", { name: item.name });
+    }
+
+    function providerLabel(provider) {
+      return PROVIDER_LABELS[provider] || provider || t("agents_group_other");
     }
 
     function updateTargetNote() {
@@ -321,18 +341,232 @@ export function createComposer({
       }, delay);
     }
 
-    function onTargetChange(value) {
-      if (!options || !options.targets.some((item) => item.id === value)) return;
-      if (draft.target === value) return;
-      draft.target = value;
-      const target = currentTarget();
-      draft.working_dir = target ? (target.working_dir || "") : "";
-      if (dirInput) dirInput.value = draft.working_dir;
-      updateTargetNote();
-      setFormError("");
-      haptic("pick");
+    function pickRow(label, value, sub, onclick) {
+      return h("button", {
+        type: "button",
+        class: "pick-row tap agent-pick",
+        onclick: () => {
+          if (preparing) return;
+          haptic();
+          onclick();
+        },
+      },
+        h("span", { class: "pick-main" },
+          h("span", { class: "pick-label" }, label),
+          h("span", { class: "pick-value" }, value),
+          sub ? h("span", { class: "pick-sub" }, sub) : null),
+        h("span", { class: "pick-chev" }, icon("chevron")));
+    }
+
+    function pickerItems() {
+      if (pickerKind === "target") {
+        const items = options.targets.map((item) => ({
+          value: item.id,
+          name: targetOptionLabel(item),
+          sub: item.id === "server" ? t("agent_target_server_sub") : (item.working_dir || ""),
+          group: "",
+        }));
+        for (const name of options.outdated_nodes || []) {
+          items.push({
+            value: "",
+            name,
+            sub: t("agent_target_needs_update"),
+            disabled: true,
+            group: "",
+          });
+        }
+        return items;
+      }
+      if (pickerKind === "agent") {
+        const items = [{
+          value: "",
+          name: t("agent_auto"),
+          sub: t("agent_pick_auto_sub"),
+          group: "",
+        }];
+        for (const item of options.agents) {
+          items.push({
+            value: item.id,
+            name: item.name,
+            sub: item.name !== item.id ? item.id : "",
+            group: "",
+          });
+        }
+        return items;
+      }
+      const items = [{
+        value: "",
+        name: t("agent_auto"),
+        sub: options.auto_model
+          ? t("agent_model_auto_resolved", { name: options.auto_model.name, key: options.auto_model.key })
+          : t("agent_pick_auto_sub"),
+        group: "",
+      }];
+      return items.concat(
+        options.models
+          .slice()
+          .sort((a, b) => {
+            const ga = providerLabel(a.key.split("/")[0] || "");
+            const gb = providerLabel(b.key.split("/")[0] || "");
+            return ga.localeCompare(gb) || a.name.localeCompare(b.name);
+          })
+          .map((item) => ({
+            value: item.key,
+            name: item.name,
+            sub: item.key + (item.variants.length ? " · " + item.variants.join(" / ") : ""),
+            group: providerLabel(item.key.split("/")[0] || ""),
+          })),
+      );
+    }
+
+    function renderPicker() {
+      const items = pickerItems();
+      const searchable = items.length > 8;
+      const search = h("input", {
+        type: "search",
+        placeholder: t("picker_search"),
+        autocomplete: "off",
+        enterkeyhint: "done",
+      });
+      search.value = pickerQuery;
+      const searchBox = h("div", { class: "field picker-search" }, search);
+      searchBox.hidden = !searchable;
+      const list = h("div");
+      const paint = () => {
+        const needle = pickerQuery.trim().toLowerCase();
+        const found = !needle ? items : items.filter((item) =>
+          [item.name, item.value, item.sub, item.group]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(needle));
+        if (!found.length) {
+          list.replaceChildren(h("div", { class: "picker-empty" }, t("picker_empty")));
+          return;
+        }
+        const groups = [], byGroup = new Map();
+        found.forEach((item) => {
+          const name = item.group || "";
+          if (!byGroup.has(name)) {
+            byGroup.set(name, []);
+            groups.push(name);
+          }
+          byGroup.get(name).push(item);
+        });
+        list.replaceChildren(...groups.map((group) => h("div", { class: "picker-group" },
+          group ? h("div", { class: "picker-group-label" }, group) : null,
+          h("div", { class: "picker-list" }, byGroup.get(group).map((item) => {
+            const selected = pickerKind === "target"
+              ? item.value === draft.target
+              : pickerKind === "agent"
+                ? item.value === draft.agent
+                : item.value === draft.model;
+            const on = !item.disabled && selected;
+            return h("button", {
+              type: "button",
+              class: "picker-item" + (on ? " on" : ""),
+              disabled: !!item.disabled,
+              "aria-disabled": item.disabled ? "true" : null,
+              "aria-pressed": item.disabled ? null : (on ? "true" : "false"),
+              onclick: () => {
+                if (item.disabled) return;
+                haptic("pick");
+                applyPickerChoice(item.value);
+              },
+            },
+              h("span", { class: "picker-main" },
+                h("span", { class: "picker-name" }, item.name),
+                item.sub ? h("span", { class: "picker-key" }, item.sub) : null),
+              item.disabled ? null : h("span", { class: "picker-check" }, icon("check")));
+          })))));
+      };
+      search.addEventListener("input", () => {
+        pickerQuery = search.value;
+        paint();
+      });
+      paint();
+      pickerSearchInput = searchable ? search : null;
+      const title = pickerKind === "target"
+        ? t("agent_target")
+        : pickerKind === "agent"
+          ? t("agents_pick_agent")
+          : t("agents_pick_model");
+      const note = pickerKind === "target"
+        ? t("agent_target_hint")
+        : pickerKind === "agent"
+          ? t("agent_pick_agent_note")
+          : t("agent_pick_model_note");
+      catalog.replaceChildren(
+        h("div", { class: "between agent-picker-head" },
+          h("div", { class: "agent-label" }, title),
+          kit.smallButton(t("picker_back"), closePicker, false)),
+        h("p", { class: "picker-sheet-note" }, note),
+        searchBox,
+        list,
+      );
+    }
+
+    function openPicker(kind) {
+      if (preparing || !options || pickerKind) return;
+      clearBrowseTimer();
+      pickerKind = kind;
+      pickerQuery = "";
+      syncPickerChrome();
+      renderCatalog();
+      const box = typeof form.closest === "function" ? form.closest(".sheet") : null;
+      if (box) box.scrollTop = 0;
+      if (pickerSearchInput) {
+        const field = pickerSearchInput;
+        setTimeout(() => {
+          if (alive && pickerKind && pickerSearchInput === field) focusEl(field);
+        }, 60);
+      }
+    }
+
+    function closePicker() {
+      if (!pickerKind) return;
+      const resumeBrowse = browseStatus === "loading" && !browseData;
+      pickerKind = "";
+      pickerQuery = "";
+      syncPickerChrome();
+      renderCatalog();
       resetSubmit();
-      scheduleBrowse(0);
+      if (resumeBrowse) scheduleBrowse(0);
+    }
+
+    function applyPickerChoice(value) {
+      const kind = pickerKind;
+      const resumeBrowse = browseStatus === "loading" && !browseData;
+      let targetChanged = false;
+      if (kind === "target") {
+        if (!options || !options.targets.some((item) => item.id === value)) return;
+        if (draft.target !== value) {
+          draft.target = value;
+          const target = currentTarget();
+          draft.working_dir = target ? (target.working_dir || "") : "";
+          browseSeq++;
+          browseStatus = "idle";
+          browseData = null;
+          browseError = "";
+          targetChanged = true;
+        }
+        setFormError("");
+      } else if (kind === "agent") {
+        if (value && !options.agents.some((item) => item.id === value)) return;
+        draft.agent = value;
+        setFormError("");
+      } else if (kind === "model") {
+        if (value && !options.models.some((item) => item.key === value)) return;
+        draft.model = value;
+        draft.effort = "";
+        setFormError("");
+      }
+      pickerKind = "";
+      pickerQuery = "";
+      syncPickerChrome();
+      renderCatalog();
+      resetSubmit();
+      if (targetChanged || resumeBrowse) scheduleBrowse(0);
     }
 
     function setEffort(value) {
@@ -399,16 +633,23 @@ export function createComposer({
       );
     }
 
+    function outdatedWarning() {
+      const names = options && Array.isArray(options.outdated_nodes) ? options.outdated_nodes : [];
+      if (!names.length) return null;
+      return h("div", { class: "callout warn agent-target-outdated", role: "status" },
+        icon("alert"),
+        h("p", null, t("agent_target_outdated_nodes", { names: names.join(", ") })));
+    }
+
     function renderCatalog() {
-      targetSelect = null;
       targetNote = null;
       dirInput = null;
       dirPreview = null;
-      agentSelect = null;
-      modelSelect = null;
       effortBox = null;
       effortButtons = [];
       effortChoices = [];
+      pickerSearchInput = null;
+      syncPickerChrome();
       if (optionsStatus === "loading") {
         catalog.replaceChildren(kit.loading(t("agent_loading_options")));
         return;
@@ -428,20 +669,24 @@ export function createComposer({
         return;
       }
       if (!options || !options.available) return;
+      if (pickerKind) {
+        renderPicker();
+        return;
+      }
 
-      const targetLabel = h("label", { class: "agent-label", for: ids.target }, t("agent_target"));
-      targetSelect = kit.selectControl(
-        ids.target,
-        draft.target,
-        options.targets.map((item) => formOption(item.id, targetOptionLabel(item))),
-        (value) => onTargetChange(value),
+      const target = currentTarget();
+      const targetRow = pickRow(
+        t("agent_target"),
+        target ? targetOptionLabel(target) : "",
+        "",
+        () => openPicker("target"),
       );
       targetNote = h("p", {
         class: "agent-help",
         id: ids.targetHelp,
       }, t("agent_target_hint"));
       const targetBlock = h("div", { class: "agent-block" },
-        targetLabel, targetSelect, targetNote);
+        targetRow, targetNote, outdatedWarning());
 
       dirInput = h("input", {
         id: ids.dir,
@@ -475,48 +720,54 @@ export function createComposer({
         h("p", { class: "agent-help", id: ids.dirHelp }, t("agent_working_dir_hint")),
         dirPreview);
 
-      const auto = formOption("", t("agent_auto"));
-      agentSelect = kit.selectControl(
-        ids.agent,
-        draft.agent,
-        [auto].concat(options.agents.map((item) => formOption(item.id, item.name))),
-        (value) => {
-          draft.agent = value;
-          setFormError("");
-        },
-      );
+      const chosenAgent = draft.agent
+        ? options.agents.find((item) => item.id === draft.agent) || null
+        : null;
+      const agentValue = chosenAgent ? chosenAgent.name : t("agent_auto");
+      const agentSub = chosenAgent
+        ? (chosenAgent.name !== chosenAgent.id ? chosenAgent.id : "")
+        : t("agent_pick_auto_sub");
+      const agentRow = pickRow(t("agent_agent"), agentValue, agentSub, () => openPicker("agent"));
       const agentField = h("div", { class: "agent-block" },
-        h("label", { class: "agent-label", for: ids.agent }, t("agent_agent")),
-        agentSelect,
+        agentRow,
         options.agents.length ? null : h("p", { class: "agent-help" }, t("agent_no_agents")));
 
-      modelSelect = kit.selectControl(
-        ids.model,
-        draft.model,
-        [auto].concat(options.models.map((item) => formOption(item.key, item.name))),
-        (value) => {
-          draft.model = value;
-          draft.effort = "";
-          renderEffort();
-          setFormError("");
-        },
-      );
+      const explicitModel = draft.model
+        ? options.models.find((item) => item.key === draft.model) || null
+        : null;
+      let modelValue = t("agent_auto");
+      let modelSub = options.auto_model
+        ? t("agent_model_auto_resolved", { name: options.auto_model.name, key: options.auto_model.key })
+        : t("agent_pick_auto_sub");
+      if (draft.model) {
+        modelValue = explicitModel ? explicitModel.name : draft.model;
+        modelSub = draft.model + (
+          explicitModel && explicitModel.variants.length
+            ? " · " + explicitModel.variants.join(" / ")
+            : ""
+        );
+      }
+      const modelRow = pickRow(t("agent_model"), modelValue, modelSub, () => openPicker("model"));
       const modelField = h("div", { class: "agent-block" },
-        h("label", { class: "agent-label", for: ids.model }, t("agent_model")),
-        modelSelect,
-        options.models.length ? null : h("p", { class: "agent-help" }, t("agent_no_models")));
+        modelRow,
+        options.models.length
+          ? h("p", { class: "agent-help" }, t("agent_model_list_hint", { n: options.models.length }))
+          : h("p", { class: "agent-help" }, t("agent_no_models")));
 
       effortBox = h("div", { class: "agent-block" });
       catalog.replaceChildren(targetBlock, dirBlock, agentField, modelField, effortBox);
       updateTargetNote();
       renderEffort();
       renderBrowse();
+      syncPickerChrome();
     }
 
     async function loadOptions(refocus) {
       const ticket = ++optionsTicket;
       clearBrowseTimer();
       browseSeq++;
+      pickerKind = "";
+      pickerQuery = "";
       optionsStatus = "loading";
       optionsError = "";
       options = null;
@@ -550,7 +801,8 @@ export function createComposer({
         !Array.isArray(body.agents) ||
         !Array.isArray(body.models) ||
         !Array.isArray(body.targets) ||
-        !(body.auto_model === null || (typeof body.auto_model === "object" && !Array.isArray(body.auto_model)))
+        !(body.auto_model === null || (typeof body.auto_model === "object" && !Array.isArray(body.auto_model))) ||
+        (body.outdated_nodes !== undefined && !Array.isArray(body.outdated_nodes))
       ) {
         optionsStatus = "error";
         optionsError = t("agent_options_error");
@@ -572,12 +824,13 @@ export function createComposer({
       resetSubmit();
       if (optionsStatus === "ready") scheduleBrowse(0);
       if (refocus && alive && optionsStatus === "ready") {
-        const first = catalog.querySelector("select");
+        const first = catalog.querySelector(".pick-row");
         if (first) focusEl(first);
       }
     }
 
     function reviewReady() {
+      if (pickerKind) return false;
       if (optionsStatus !== "ready" || !options || options.available !== true) return false;
       const target = currentTarget();
       if (!target) return false;
@@ -603,14 +856,14 @@ export function createComposer({
       submitBtn.disabled = preparing || !reviewReady();
     }
     function setWorking(on) {
-      form.querySelectorAll("textarea, select, input, .agent-dir-item, .agent-effort-grid button, .agent-submit").forEach((el) => {
+      form.querySelectorAll("textarea, select, input, .agent-dir-item, .agent-effort-grid button, .pick-row, .agent-submit").forEach((el) => {
         el.disabled = on;
       });
       if (on) form.setAttribute("aria-busy", "true");
       else form.removeAttribute("aria-busy");
     }
     async function review() {
-      if (preparing || !alive) return;
+      if (preparing || !alive || pickerKind) return;
       if (!reviewReady()) {
         if (optionsStatus === "loading") return;
         if (optionsStatus === "unavailable") setFormError(t("agent_off"));

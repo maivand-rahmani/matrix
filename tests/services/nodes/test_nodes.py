@@ -371,6 +371,10 @@ class NodeServiceProtocolTest(unittest.TestCase):
         self.service.allow("disabled", OPENCODE, False)
         names = [node.name for node in self.service.opencode_nodes()]
         self.assertEqual(names, ["laptop"])
+        self.assertEqual(
+            [node.name for node in self.service.outdated_opencode_nodes()],
+            ["oldnode"],
+        )
         node = self.service.get("laptop")
         self.assertEqual(self.service.protocol(node), NODE_PROTOCOL)
         self.assertTrue(self.service.supports_protocol(node))

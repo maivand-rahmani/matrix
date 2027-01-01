@@ -46,6 +46,11 @@ export function normalizeOptions(raw) {
       working_dir: typeof item.working_dir === "string" ? item.working_dir.trim() : "",
     });
   }
+  const outdatedNodes = [];
+  for (const item of list(raw.outdated_nodes)) {
+    if (typeof item !== "string" || !item.trim() || outdatedNodes.includes(item.trim())) continue;
+    outdatedNodes.push(item.trim());
+  }
   let autoModel = null;
   if (raw.auto_model && typeof raw.auto_model === "object" && !Array.isArray(raw.auto_model)) {
     const key = typeof raw.auto_model.key === "string" ? raw.auto_model.key.trim() : "";
@@ -66,6 +71,7 @@ export function normalizeOptions(raw) {
     models,
     targets,
     auto_model: autoModel,
+    outdated_nodes: outdatedNodes,
   };
 }
 
