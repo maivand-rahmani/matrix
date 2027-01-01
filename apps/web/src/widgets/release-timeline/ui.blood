@@ -1,0 +1,37 @@
+/// Changelog timeline: one planned transfusion followed by shipped releases.
+namespace widgets.release_timeline
+
+pub fn render(mut v: web.View<()>) {
+    let next = entities.release.next()
+    let shipped = entities.release.shipped()
+    v.section(class: "band timeline-band") { v =>
+        v.div(class: "wrap") { v =>
+            v.div(class: "timeline__intro") { v =>
+                v.div(class: "timeline__intro-label") { v => v.text("NEXT / PLANNED") }
+                v.p(class: "timeline__intro-note") { v =>
+                    v.text("The next entry is a plan, not a release. It stays at the top until the work is real.")
+                }
+            }
+            entities.release.render_card(next, true, mut v)
+            v.div(class: "timeline__rule") { v =>
+                v.span(class: "timeline__rule-line") { v => v.text("SHIPPED / MOST RECENT FIRST") }
+            }
+            v.div(class: "timeline__list") { v =>
+                for i in 0..shipped.len() {
+                    entities.release.render_card(shipped[i], false, mut v)
+                }
+            }
+            v.div(class: "timeline__foot") { v =>
+                v.p { v =>
+                    v.text("Dates come from the repository history and docs. Matrix 2.0 phases 1–9 passed automated tests and staged restart scenarios with a stub model; live provider, Telegram, MCP and two-machine checks were still pending at this snapshot. The ")
+                    v.link("/features/#edges", class: "inline-link") { v => v.text("edges list") }
+                    v.text(" keeps that visible.")
+                }
+                v.div(class: "timeline__foot-links") { v =>
+                    shared.ui.kit.arrow_link("/features/", "See the full capability anatomy", mut v)
+                    shared.ui.kit.arrow_link("/install/", "Install Matrix", mut v)
+                }
+            }
+        }
+    }
+}

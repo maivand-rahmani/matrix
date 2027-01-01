@@ -1,0 +1,50 @@
+/// 404: a flatline. Zero JavaScript, zero WASM, no tap runtime.
+namespace pages.not_found_page
+
+@derive(Copy)
+struct NotFound {}
+
+impl shared.lib.page.Page for NotFound {
+    fn meta(_page: Self) -> shared.config.PageMeta {
+        shared.config.PageMeta {
+            route: "/404.html"
+            title: "404 — flatline"
+            description: "No such page. The signal is flat here."
+        }
+    }
+    fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
+        v.div(class: "page-shell") { v =>
+            widgets.site_header.render("", true, mut v)
+            v.main(class: "notfound", id: "main") { v =>
+                v.div(class: "wrap notfound__inner") { v =>
+                    v.p(class: "notfound__code") { v => v.text("ERROR 404 / FLATLINE") }
+                    v.h1(class: "notfound__title") { v =>
+                        v.text("No pulse ")
+                        v.em { v => v.text("at this address.") }
+                    }
+                    v.p(class: "notfound__lead") { v =>
+                        v.text("The page you asked for is not on the table. Nothing is bleeding: the link may be old, or the route never existed.")
+                    }
+                    v.div(class: "notfound__trace") { v =>
+                        v.html(web.Html.trusted(r#"<svg class="flatline" viewBox="0 0 720 96" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="flatline__grid" d="M0 24H720M0 48H720M0 72H720M90 0V96M180 0V96M270 0V96M360 0V96M450 0V96M540 0V96M630 0V96"/><path class="flatline__line" d="M0 48H108l12-4 10 10 12-30 14 42 12-26 8 8H250l8-2 10 4H720"/></svg>"#))
+                        v.span(class: "notfound__trace-label") { v => v.text("0 bpm · 0 bytes of JavaScript on this page") }
+                    }
+                    v.div(class: "notfound__actions") { v =>
+                        shared.ui.kit.primary_link("/", "Back to the living", mut v)
+                        shared.ui.kit.ghost_link("/features/", "Browse the anatomy", mut v)
+                    }
+                    v.p(class: "notfound__meta") { v =>
+                        v.text("Try the ")
+                        v.link("/changelog/", class: "inline-link") { v => v.text("changelog") }
+                        v.text(", the ")
+                        v.link("/install/", class: "inline-link") { v => v.text("install protocol") }
+                        v.text(", or ")
+                        v.link("/", class: "inline-link") { v => v.text("go home") }
+                        v.text(".")
+                    }
+                }
+            }
+            widgets.site_footer.render(mut v)
+        }
+    }
+}

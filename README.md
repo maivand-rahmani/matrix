@@ -18,7 +18,7 @@ cd matrix
 ```
 
 Обновление, второй компьютер и установка через ИИ-агента:
-[`docs/install.md`](docs/install.md). Страница о проекте: `site/index.html`.
+[`docs/install.md`](docs/install.md). Страница о проекте: [`apps/web/`](apps/web/README.md) — исходники на Blood и статическая сборка в `apps/web/dist`.
 
 ## Что он умеет
 

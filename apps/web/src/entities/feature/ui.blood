@@ -1,0 +1,81 @@
+/// Presentation helpers for the feature inventory entity.
+namespace entities.feature
+
+pub fn state_label(s: FeatureState) -> str {
+    match s {
+        .Ready => "READY",
+        .Optional => "OPTIONAL",
+        .Partial => "PARTIAL",
+        .Absent => "ABSENT",
+        .Future => "NEAR FUTURE",
+        .Caveat => "CAVEAT",
+    }
+}
+
+pub fn state_tone(s: FeatureState) -> str {
+    match s {
+        .Ready => "green",
+        .Optional => "amber",
+        .Partial => "bone",
+        .Absent => "muted",
+        .Future => "red",
+        .Caveat => "bone",
+    }
+}
+
+pub fn state_blurb(s: FeatureState) -> str {
+    match s {
+        .Ready => "Works in the box today.",
+        .Optional => "Works when you provide keys or a service.",
+        .Partial => "Partly there, with sharp edges.",
+        .Absent => "Deliberately not in the box.",
+        .Future => "Named and planned, not shipped.",
+        .Caveat => "Shipped, with a limit you should know.",
+    }
+}
+
+pub fn state_modifier(s: FeatureState) -> str {
+    match s {
+        .Ready => "feat--ready",
+        .Optional => "feat--optional",
+        .Partial => "feat--partial",
+        .Absent => "feat--absent",
+        .Future => "feat--future",
+        .Caveat => "feat--caveat",
+    }
+}
+
+pub fn render_badge(s: FeatureState, mut v: web.View<()>) {
+    shared.ui.kit.tag(state_label(s), state_tone(s), mut v)
+}
+
+pub fn render_item(item: FeatureItem, mut v: web.View<()>) {
+    let cls = "feat ${state_modifier(item.state)}"
+    v.cls("li", cls) { v =>
+        v.div(class: "feat__top") { v =>
+            v.span(class: "feat__name") { v => v.text(item.name) }
+            render_badge(item.state, mut v)
+        }
+        v.p(class: "feat__note") { v => v.text(item.note) }
+    }
+}
+
+pub fn render_legend(mut v: web.View<()>) {
+    v.div(class: "legend") { v =>
+        let states: [(FeatureState, str); 6] = [
+            (.Ready, "Ready"),
+            (.Optional, "Optional"),
+            (.Partial, "Partial"),
+            (.Absent, "Absent"),
+            (.Future, "Near future"),
+            (.Caveat, "Caveat"),
+        ]
+        for i in 0..6u64 {
+            let (st, name) = states[i]
+            v.div(class: "legend__item") { v =>
+                render_badge(st, mut v)
+                v.p(class: "legend__text") { v => v.text(state_blurb(st)) }
+            }
+        }
+    }
+}

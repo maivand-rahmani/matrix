@@ -1,0 +1,35 @@
+/// Install protocol: all requirements, commands, wiring, nodes, env reference and FAQ.
+namespace pages.install_page
+
+@derive(Copy)
+struct Install {}
+
+impl shared.lib.page.Page for Install {
+    fn meta(_page: Self) -> shared.config.PageMeta {
+        shared.config.PageMeta {
+            route: "/install/"
+            title: "Install Matrix — requirements, protocol and wiring"
+            description: "Install Matrix on a Linux server with Docker: guided installer, manual path, AI-agent prompt, second-computer nodes, .env reference and FAQ."
+        }
+    }
+    fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
+        v.div(class: "page-shell") { v =>
+            widgets.site_header.render("install", false, mut v)
+            v.main(class: "site-main", id: "main") { v =>
+                widgets.page_masthead.render(
+                    widgets.page_masthead.Masthead {
+                        index: "03",
+                        kicker: "INSTALLATION / ALL THINGS SETUP",
+                        title: "Bring your own",
+                        accent: "agent to life.",
+                        lead: "Everything needed to go from a fresh Linux server to a living agent — the one-paste installer, the manual path, an AI-agent prompt, second computers, every optional wire and an honest FAQ.",
+                        meta: "Linux + Docker + git · one model key · Telegram and Alice optional · nodes need only Python 3.10+",
+                    },
+                    mut v,
+                )
+                widgets.install_protocol.render(mut v)
+            }
+            widgets.site_footer.render(mut v)
+        }
+    }
+}

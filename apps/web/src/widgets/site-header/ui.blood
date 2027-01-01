@@ -1,0 +1,55 @@
+/// Global header: transfusion notice, brand, primary navigation and theme switch.
+namespace widgets.site_header
+
+pub fn render(current: str, bare: bool, mut v: web.View<()>) {
+    v.link("#main", class: "skip-link") { v => v.text("Skip to content") }
+    v.aside(class: "notice-bar", label: "Site announcement") { v =>
+        v.div(class: "notice-bar__inner") { v =>
+            v.span(class: "notice-bar__pulse", decorative: true) { _v => }
+            v.span(class: "notice-bar__text") { v =>
+                v.text("TRANSFUSION NEXT — Matrix is moving to ")
+                v.strong { v => v.text("Blood") }
+                v.text(" in the near future.")
+            }
+            v.link("/changelog/#transfusion", class: "notice-bar__link") { v =>
+                v.text("READ THE LOG ↗")
+            }
+        }
+    }
+    v.header(class: "site-head") { v =>
+        v.div(class: "site-head__inner") { v =>
+            v.link("/", class: "brand", label: "MATRIX /BLOODLINE home") { v =>
+                shared.ui.kit.brand_mark(mut v)
+                v.span(class: "brand__word") { v => v.text("MATRIX") }
+                v.span(class: "brand__suffix", decorative: true) { v => v.text("/BLOODLINE") }
+            }
+            v.nav(class: "site-nav", label: "Primary") { v =>
+                let links = entities.navigation.primary()
+                for i in 0..links.len() {
+                    let link = links[i]
+                    let active = current == link.key || (current == "home" && link.key == "home")
+                    v.link(link.href, class: "site-nav__link") { v =>
+                        if active {
+                            v.class("is-active")
+                            v.attr("aria-current", "page")
+                        }
+                        v.span(class: "site-nav__idx") { v =>
+                            v.text(if i == 0u64 { "01" } else if i == 1u64 { "02" } else { "03" })
+                        }
+                        v.text(link.label)
+                    }
+                }
+                v.link(shared.config.REPO_URL, class: "site-nav__gh") { v =>
+                    v.text("GITHUB")
+                    v.span(class: "site-nav__gh-arrow", decorative: true) { v => v.text("↗") }
+                }
+            }
+            if !bare {
+                v.div(class: "theme-switch", role: "group", label: "Color theme") { v =>
+                    v.theme_button("dark", "HEMA", class: "theme-switch__btn", pressed: true, title: "Dark hematology lab")
+                    v.theme_button("plasma", "PLASMA", class: "theme-switch__btn", title: "Light plasma theme")
+                }
+            }
+        }
+    }
+}

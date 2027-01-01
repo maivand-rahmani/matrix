@@ -1,0 +1,159 @@
+/// Matrix public site — static HTML generated in pure Blood.
+///
+/// Architecture follows Feature-Sliced Design under `src/`:
+///   app → pages → widgets → features → entities → shared
+/// Dependencies only ever point downward. A tiny Page trait keeps the app
+/// layer open for new pages and inverts the dependency on their metadata.
+namespace app
+
+priv fn normalize_origin(raw: str) -> str {
+    let t = raw.trim()
+    if t.is_empty() { return "" }
+    let clean = if t.ends_with("/") { t[0u64..(t.len() - 1u64)].trim() } else { t }
+    if clean.is_empty() { return "" }
+    if clean.starts_with("http://") || clean.starts_with("https://") {
+        return clean.clone()
+    }
+    "https://${clean}".clone()
+}
+
+priv fn origin_from_env() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("SITE_ORIGIN") is .Some(v) {
+        let o = normalize_origin(v)
+        if !o.is_empty() { return o }
+    }
+    if std.sys.Env.var("VERCEL_PROJECT_PRODUCTION_URL") is .Some(v) {
+        let o = normalize_origin(v)
+        if !o.is_empty() { return o }
+    }
+    if std.sys.Env.var("VERCEL_URL") is .Some(v) {
+        let o = normalize_origin(v)
+        if !o.is_empty() { return o }
+    }
+    shared.config.SITE_ORIGIN_FALLBACK.clone()
+}
+
+priv fn make_ctx(origin: str, css_url: str, wasm_url: str) -> shared.config.PageContext {
+    shared.config.PageContext {
+        origin: origin.clone()
+        css_url: css_url.clone()
+        wasm_url: wasm_url.clone()
+    }
+}
+
+priv fn add_page<P: shared.lib.page.Page>(
+    mut site: web.build.Site,
+    p: P,
+    ctx: shared.config.PageContext,
+) {
+    let meta = shared.lib.page.Page.meta(p)
+    let is_404 = meta.route == "/404.html"
+    let canonical = if is_404 { "" } else { "${ctx.origin}${meta.route}".clone() }
+    let preload = if meta.route == "/" { ctx.wasm_url.clone() } else { "" }
+    let more: Vec<web.Head.Tag> = []
+    more.push(web.Head.Tag.link("manifest", "/site.webmanifest"))
+    let llms = web.Head.Tag.link("alternate", "/llms.txt")
+    let llms_typed = web.Head.Tag.attr(move llms, "type", "text/plain")
+    more.push(web.Head.Tag.attr(move llms_typed, "title", "llms.txt"))
+    if meta.route == "/" {
+        more.push(web.Head.Tag {
+            kind: "script"
+            attrs: [("type", "application/ld+json")]
+            body: "{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareSourceCode\",\"name\":\"Matrix\",\"description\":\"Self-hosted personal AI agent with a deterministic safety policy\",\"codeRepository\":\"https://github.com/maivand-rahmani/matrix\",\"programmingLanguage\":\"Python\",\"license\":\"https://opensource.org/licenses/MIT\"}"
+        })
+    }
+    let head = web.Head {
+        title: meta.title
+        description: meta.description
+        canonical
+        icons: web.Icons { svg: "/favicon.svg" }
+        color_scheme: "dark light"
+        theme_color: "#120a0c"
+        styles: [ctx.css_url.clone()]
+        preload: preload
+        lang: "en"
+        noindex: is_404
+        social: web.Social { card: .Summary, site_name: "Matrix" }
+        more: move more
+    }
+    site.add_page(meta.route, head) { v => shared.lib.page.Page.render(p, ctx, mut v) }
+}
+
+priv const CSS_FILES: [str; 23] = [
+    "src/app/styles/base.css",
+    "src/app/styles/layout.css",
+    "src/shared/ui/ui.css",
+    "src/entities/feature/ui.css",
+    "src/entities/release/ui.css",
+    "src/entities/install/ui.css",
+    "src/features/install-switcher/ui.css",
+    "src/features/autonomy-governor/governor.css",
+    "src/widgets/site-header/ui.css",
+    "src/widgets/site-footer/ui.css",
+    "src/widgets/page-masthead/ui.css",
+    "src/widgets/hero/ui.css",
+    "src/widgets/ticker/ui.css",
+    "src/widgets/circulation/ui.css",
+    "src/widgets/transfusion/ui.css",
+    "src/widgets/feature-preview/ui.css",
+    "src/widgets/autonomy-lab/ui.css",
+    "src/widgets/changelog-preview/ui.css",
+    "src/widgets/install-cta/ui.css",
+    "src/widgets/features-catalog/ui.css",
+    "src/widgets/release-timeline/ui.css",
+    "src/widgets/install-protocol/ui.css",
+    "src/pages/pages.css",
+]
+
+priv fn run_build() -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let out_dir = if args.len() > 0u64 { args[0u64].clone() } else { "dist" }
+    let wasm_path = if args.len() > 1u64 { args[1u64].clone() } else { ".build/autonomy.wasm" }
+
+    if !std.sys.Fs.exists(wasm_path)? {
+        std.sys.Stdio.eprintln("matrix site: missing wasm island '${wasm_path}'")
+        std.sys.Stdio.eprintln("  build it first: export BLOOD_WASM_LD=/usr/bin/wasm-ld-18 && blood build features.autonomy_governor.bw_call -o .build/autonomy.wasm --emit cdylib --target wasm32-unknown-unknown --opt z --lto full")
+        return false
+    }
+
+    let origin = origin_from_env()
+    let site = web.build.Site.new(out_dir)
+    site.clean = true
+    site.prune = false
+    site.emit_manifest = false
+    site.emit_cf_headers = false
+    site.emit_sitemap = true
+    site.emit_robots = true
+    site.origin = origin.clone()
+    site.public_dir = "public"
+
+    let css_url = site.add_css_bundle("matrix.css", CSS_FILES)?
+    let wasm_url = site.add_island("autonomy-governor", wasm_path)?
+
+    add_page(mut site, pages.home_page.Home {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.features_page.Features {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.changelog_page.Changelog {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.install_page.Install {}, make_ctx(origin, css_url, wasm_url))
+    add_page(mut site, pages.not_found_page.NotFound {}, make_ctx(origin, css_url, wasm_url))
+
+    site.add_raw("llms.txt", "# Matrix\n\n> A self-hosted personal AI agent with a pulse. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.\n\n## Pages\n\n- / — overview, circulation, the near-future Blood transfusion, live wasm32 autonomy island\n- /features/ — complete capability inventory: 14 groups, 126 entries, six honest states\n- /changelog/ — planned Blood transfusion plus shipped 2.0, 1.x and 1.0 releases\n- /install/ — requirements, installer, manual path, AI-agent prompt, nodes, .env and FAQ\n\n## Facts\n\n- Runtime today: Python 3.10+, Docker Compose, SQLite (WAL), stdlib HTTP server.\n- Sources: https://github.com/maivand-rahmani/matrix\n- Website source: apps/web/ written in Blood 0.0.30 with blood-web; static output built for Vercel.\n- The agent rewrite on Blood is planned, not shipped. Python remains supported until it ships.\n- Safety: confirmation is decided by deterministic code, never by the model; it is a barrier, not a sandbox.\n")
+    site.add_raw("site.webmanifest", "{\"name\":\"Matrix\",\"short_name\":\"Matrix\",\"description\":\"A personal AI agent with a pulse\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0c0709\",\"theme_color\":\"#c2172f\",\"icons\":[{\"src\":\"/favicon.svg\",\"sizes\":\"any\",\"type\":\"image/svg+xml\"}]}\n")
+
+    let rep = site.build()?
+    std.sys.Stdio.write_out(rep.format_table())?
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try {
+            run_build()?
+        } catch {
+            e => {
+                std.sys.Stdio.eprintln("matrix site build failed: ${e}")
+                false
+            }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

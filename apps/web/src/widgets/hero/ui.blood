@@ -1,0 +1,81 @@
+/// Home hero: the promise on the left, a living specimen card on the right.
+namespace widgets.hero
+
+priv fn specimen_art(mut v: web.View<()>) {
+    v.html(web.Html.trusted(r#"<svg class="bag" viewBox="0 0 220 280" aria-hidden="true" focusable="false"><defs><linearGradient id="bagFluid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color='#c4162e'/><stop offset="0.55" stop-color='#8c0a1e'/><stop offset="1" stop-color='#570511'/></linearGradient><linearGradient id="bagGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color='#ffffff' stop-opacity="0.18"/><stop offset="0.45" stop-color='#ffffff' stop-opacity="0.03"/><stop offset="1" stop-color='#ffffff' stop-opacity="0.1"/></linearGradient></defs><rect class="bag__port" x="82" y="12" width="16" height="24" rx="4"/><rect class="bag__port" x="122" y="12" width="16" height="24" rx="4"/><path class="bag__body" d="M44 38c0-9 7-16 16-16h100c9 0 16 7 16 16l8 142c1 15-11 28-26 28H62c-15 0-27-13-26-28l8-142Z"/><path class="bag__glass" d="M44 38c0-9 7-16 16-16h100c9 0 16 7 16 16l8 142c1 15-11 28-26 28H62c-15 0-27-13-26-28l8-142Z"/><clipPath id="bagClip"><path d="M52 38c0-5 4-8 8-8h100c4 0 8 3 8 8l7 140c1 10-7 20-19 20H64c-12 0-20-10-19-20l7-140Z"/></clipPath><g clip-path="url(#bagClip)"><rect class="bag__fluid" x="28" y="102" width="164" height="112" fill="url(#bagFluid)"/><path class="bag__wave" d="M28 104c22-12 38 10 58 0s34-14 54-2 34 8 52-4V92H28Z" fill='#e0314a' opacity="0.55"/><circle class="bag__bubble bag__bubble--a" cx="84" cy="156" r="4"/><circle class="bag__bubble bag__bubble--b" cx="140" cy="178" r="6"/><circle class="bag__bubble bag__bubble--c" cx="112" cy="136" r="3"/><rect class="bag__label" x="72" y="122" width="76" height="46" rx="4"/><rect class="bag__label-line" x="80" y="132" width="42" height="4" rx="2"/><rect class="bag__label-line" x="80" y="143" width="60" height="3" rx="1.5"/><rect class="bag__label-line" x="80" y="152" width="32" height="3" rx="1.5"/></g><path class="bag__outline" d="M44 38c0-9 7-16 16-16h100c9 0 16 7 16 16l8 142c1 15-11 28-26 28H62c-15 0-27-13-26-28l8-142Z"/><path class="bag__tube" d="M110 208v14c0 18-16 22-16 38s10 14 10 20"/><circle class="bag__drip bag__drip--a" cx="103" cy="268" r="3.2"/><circle class="bag__drip bag__drip--b" cx="96" cy="276" r="2"/></svg>"#))
+}
+
+priv fn specimen_ecg(mut v: web.View<()>) {
+    v.html(web.Html.trusted(r#"<svg class="ecg" viewBox="0 0 420 84" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="ecg__grid" d="M0 21H420M0 42H420M0 63H420M60 0V84M120 0V84M180 0V84M240 0V84M300 0V84M360 0V84"/><path class="ecg__line" d="M0 46H66l10-6 9 14 10-42 14 62 12-36 9 8h280"/><circle class="ecg__dot" cx="406" cy="46" r="3.5"/></svg>"#))
+}
+
+pub fn render(mut v: web.View<()>) {
+    v.section(class: "hero") { v =>
+        v.div(class: "wrap hero__grid") { v =>
+            v.div(class: "hero__copy") { v =>
+                v.p(class: "hero__kicker") { v =>
+                    v.span(class: "hero__kicker-mark", decorative: true) { _v => }
+                    v.text("SPECIMEN 001 · SELF-HOSTED PERSONAL AI AGENT")
+                }
+                v.h1(class: "hero__title") { v =>
+                    v.text("An agent")
+                    v.br()
+                    v.em(class: "hero__accent") { v => v.text("with a pulse.") }
+                }
+                v.p(class: "hero__lead") { v =>
+                    v.text("Matrix lives on your own server. It talks through Telegram and Alice, remembers what matters, keeps working on goals between messages, and asks before it does anything that could hurt. Written in Python today. Its website is already 100% Blood.")
+                }
+                v.div(class: "hero__actions") { v =>
+                    shared.ui.kit.primary_link("/install/", "Install Matrix", mut v)
+                    shared.ui.kit.ghost_link("/features/", "Open the anatomy", mut v)
+                }
+                v.div(class: "hero__proof") { v =>
+                    v.span(class: "hero__proof-item") { v => v.text("YOUR SERVER") }
+                    v.span(class: "hero__proof-dot", decorative: true) { v => v.text("·") }
+                    v.span(class: "hero__proof-item") { v => v.text("ONE SQLITE FILE") }
+                    v.span(class: "hero__proof-dot", decorative: true) { v => v.text("·") }
+                    v.span(class: "hero__proof-item") { v => v.text("NO TELEMETRY") }
+                    v.span(class: "hero__proof-dot", decorative: true) { v => v.text("·") }
+                    v.span(class: "hero__proof-item hero__proof-item--live") { v => v.text("BLOOD INSIDE") }
+                }
+            }
+            v.aside(class: "specimen", label: "Live specimen card") { v =>
+                v.div(class: "specimen__top") { v =>
+                    v.span(class: "specimen__id") { v => v.text("SPECIMEN / B+") }
+                    v.span(class: "specimen__code") { v => v.text("LAB 02.0") }
+                }
+                v.div(class: "specimen__art") { v =>
+                    v.div(class: "specimen__bag") { v =>
+                        specimen_art(mut v)
+                    }
+                    v.div(class: "specimen__monitor") { v =>
+                        v.p(class: "specimen__monitor-label") { v => v.text("PULSE / SINUS RHYTHM") }
+                        specimen_ecg(mut v)
+                        v.dl(class: "vitals") { v =>
+                            v.div(class: "vital") { v =>
+                                v.dt(class: "vital__label") { v => v.text("HEART RATE") }
+                                v.dd(class: "vital__value") { v => v.text("72 bpm") }
+                            }
+                            v.div(class: "vital") { v =>
+                                v.dt(class: "vital__label") { v => v.text("PRESSURE") }
+                                v.dd(class: "vital__value") { v => v.text("120 / 80") }
+                            }
+                            v.div(class: "vital") { v =>
+                                v.dt(class: "vital__label") { v => v.text("AUTONOMY") }
+                                v.dd(class: "vital__value vital__value--red") { v => v.text("ASSIST") }
+                            }
+                            v.div(class: "vital") { v =>
+                                v.dt(class: "vital__label") { v => v.text("MEMORY") }
+                                v.dd(class: "vital__value") { v => v.text("SQLITE / WAL") }
+                            }
+                        }
+                    }
+                }
+                v.div(class: "specimen__foot") { v =>
+                    v.span { v => v.text("DRAWN 2027-01-01") }
+                    v.span { v => v.text("NOT A MOCKUP · THIS PAGE IS BLOOD") }
+                }
+            }
+        }
+    }
+}

@@ -14,3 +14,7 @@ __pycache__/
 .venv/
 .coverage
 data/
+
+# Blood build cache for the web app (the generated apps/web/dist is committed for Vercel).
+apps/web/.build/
+apps/web/dist-preview/

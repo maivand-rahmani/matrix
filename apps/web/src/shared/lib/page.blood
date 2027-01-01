@@ -1,0 +1,9 @@
+/// The Page interface: one small contract every route implements.
+/// The app layer depends on this abstraction instead of concrete pages (DIP);
+/// adding a page never edits the page registry (OCP).
+namespace shared.lib.page
+
+pub trait Page {
+    fn meta(page: Self) -> shared.config.PageMeta
+    fn render(page: Self, ctx: shared.config.PageContext, mut v: web.View<()>) -> ()
+}

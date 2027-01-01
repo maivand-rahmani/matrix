@@ -1,0 +1,32 @@
+/// Shared inner-page masthead used by the anatomy, changelog and install pages.
+namespace widgets.page_masthead
+
+pub struct Masthead {
+    pub index: str
+    pub kicker: str
+    pub title: str
+    pub accent: str
+    pub lead: str
+    pub meta: str
+}
+
+pub fn render(m: Masthead, mut v: web.View<()>) {
+    v.header(class: "masthead") { v =>
+        v.attr("id", "top")
+        v.div(class: "wrap masthead__inner") { v =>
+            v.div(class: "masthead__top") { v =>
+                v.span(class: "masthead__index") { v => v.text(m.index) }
+                v.span(class: "masthead__kicker") { v => v.text(m.kicker) }
+            }
+            v.h1(class: "masthead__title") { v =>
+                v.text(m.title)
+                v.text(" ")
+                v.em(class: "masthead__accent") { v => v.text(m.accent) }
+            }
+            v.div(class: "masthead__foot") { v =>
+                v.p(class: "masthead__lead") { v => v.text(m.lead) }
+                v.p(class: "masthead__meta") { v => v.text(m.meta) }
+            }
+        }
+    }
+}

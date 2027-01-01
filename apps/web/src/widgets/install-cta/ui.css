@@ -1,0 +1,15 @@
+/* widget: install CTA — terminal block + numbered facts */
+
+.install-cta { position: relative }
+.install-cta__grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: clamp(28px, 4vw, 56px); align-items: start; margin-top: clamp(34px, 4vw, 54px) }
+.install-cta__cmd { display: grid; gap: 14px; min-width: 0 }
+.install-cta__hint { margin: 0; max-width: 56ch; font-size: 14px; line-height: 1.6; color: var(--muted) }
+.install-cta__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2px }
+.install-cta__facts { display: grid; min-width: 0; border-top: 1px solid var(--line-strong) }
+.ifact { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; padding: 18px 0; border-bottom: 1px solid var(--line) }
+.ifact__num { padding-top: 3px; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: .08em; line-height: 1.4; color: var(--red-text) }
+.ifact__title { margin: 0 0 4px; font-family: var(--serif); font-size: 1.25rem; font-weight: 500; line-height: 1.2; color: var(--ink) }
+.ifact__note { margin: 0; font-size: 14px; line-height: 1.56; color: var(--muted) }
+@media (max-width: 900px) {
+.install-cta__grid { grid-template-columns: minmax(0, 1fr); gap: 28px }
+}

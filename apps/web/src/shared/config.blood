@@ -1,0 +1,27 @@
+/// Site-wide constants and plain data passed down from the app layer.
+namespace shared.config
+
+pub const SITE_NAME: str = "Matrix"
+pub const SITE_TAGLINE: str = "A personal AI agent with a pulse."
+pub const SITE_ORIGIN_FALLBACK: str = "https://matrix.vercel.app"
+pub const REPO_URL: str = "https://github.com/maivand-rahmani/matrix"
+pub const DOCS_URL: str = "https://github.com/maivand-rahmani/matrix/blob/main/docs"
+pub const BLOOD_URL: str = "https://github.com/anomalyco/blood"
+pub const BLOOD_VERSION: str = "0.0.30"
+pub const MATRIX_VERSION: str = "2.0"
+
+/// Everything a page needs that the app layer wires in.
+@derive(Eq, Show)
+pub struct PageContext {
+    pub origin: str
+    pub css_url: str
+    pub wasm_url: str
+}
+
+/// The minimum contract between a page and the site builder.
+@derive(Eq, Show)
+pub struct PageMeta {
+    pub route: str
+    pub title: str
+    pub description: str
+}

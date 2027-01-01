@@ -1,0 +1,48 @@
+/// Home preview: the next planned release and the latest shipped one.
+namespace widgets.changelog_preview
+
+pub fn render(mut v: web.View<()>) {
+    let next = entities.release.next()
+    let shipped = entities.release.shipped()
+    v.section(class: "band chpreview") { v =>
+        v.div(class: "wrap") { v =>
+            shared.ui.kit.section_head_split(
+                shared.ui.kit.SectionHead {
+                    kicker: "CHANGELOG",
+                    title: "A short history,",
+                    accent: "and a near-future promise.",
+                    lead: "Two honest columns: what shipped and what is next. Nothing is backdated, and nothing future is sold as done.",
+                },
+                mut v,
+            )
+            v.div(class: "chpreview__grid") { v =>
+                v.link("/changelog/#transfusion", class: "release-teaser release-teaser--planned") { v =>
+                    v.div(class: "release-teaser__top") { v =>
+                        v.span(class: "release-teaser__code") { v => v.text(next.code) }
+                        entities.release.render_badge(next.status, mut v)
+                    }
+                    v.p(class: "release-teaser__kicker") { v => v.text("${next.kicker} · ${next.date}") }
+                    v.h3(class: "release-teaser__title") { v => v.text(next.title) }
+                    v.p(class: "release-teaser__summary") { v => v.text(next.summary) }
+                    v.span(class: "release-teaser__more") { v =>
+                        v.text("Read the transfusion entry")
+                        v.span(class: "release-teaser__arrow", decorative: true) { v => v.text("↗") }
+                    }
+                }
+                v.link("/changelog/", class: "release-teaser") { v =>
+                    v.div(class: "release-teaser__top") { v =>
+                        v.span(class: "release-teaser__code") { v => v.text(shipped[0].code) }
+                        entities.release.render_badge(shipped[0].status, mut v)
+                    }
+                    v.p(class: "release-teaser__kicker") { v => v.text("${shipped[0].kicker} · ${shipped[0].date}") }
+                    v.h3(class: "release-teaser__title") { v => v.text(shipped[0].title) }
+                    v.p(class: "release-teaser__summary") { v => v.text(shipped[0].summary) }
+                    v.span(class: "release-teaser__more") { v =>
+                        v.text("See the whole timeline")
+                        v.span(class: "release-teaser__arrow", decorative: true) { v => v.text("↗") }
+                    }
+                }
+            }
+        }
+    }
+}

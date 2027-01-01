@@ -1,0 +1,50 @@
+/// Presentation helpers for release entries.
+namespace entities.release
+
+pub fn status_label(s: ReleaseStatus) -> str {
+    match s {
+        .Shipped => "SHIPPED",
+        .Planned => "PLANNED",
+    }
+}
+
+pub fn status_tone(s: ReleaseStatus) -> str {
+    match s {
+        .Shipped => "green",
+        .Planned => "red",
+    }
+}
+
+pub fn render_badge(s: ReleaseStatus, mut v: web.View<()>) {
+    shared.ui.kit.tag(status_label(s), status_tone(s), mut v)
+}
+
+pub fn render_card(r: Release, featured: bool, mut v: web.View<()>) {
+    let cls = if featured { "release release--planned" } else { "release" }
+    v.cls("article", cls) { v =>
+        if featured {
+            v.attr("id", "transfusion")
+        }
+        v.div(class: "release__rail") { v =>
+            v.span(class: "release__code") { v => v.text(r.code) }
+            v.span(class: "release__date") { v => v.text(r.date) }
+            shared.ui.kit.tag(status_label(r.status), status_tone(r.status), mut v)
+        }
+        v.div(class: "release__body") { v =>
+            v.p(class: "release__kicker") { v => v.text(r.kicker) }
+            v.h2(class: "release__title") { v => v.text(r.title) }
+            v.p(class: "release__summary") { v => v.text(r.summary) }
+            v.ul(class: "release__list") { v =>
+                for i in 0..r.items.len() {
+                    v.li { v => v.text(r.items[i]) }
+                }
+            }
+            if !r.note.is_empty() {
+                v.p(class: "release__note") { v =>
+                    v.span(class: "release__note-tag") { v => v.text("NOTE") }
+                    v.span { v => v.text(r.note) }
+                }
+            }
+        }
+    }
+}

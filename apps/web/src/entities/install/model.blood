@@ -1,0 +1,127 @@
+/// Installation protocol data: commands, requirements, permissions and wiring.
+namespace entities.install
+
+pub const INSTALL_CMD: str = "git clone https://github.com/maivand-rahmani/matrix.git matrix\ncd matrix\n./install.sh"
+pub const MANUAL_INIT_CMD: str = "PYTHONPATH=src python3 -m matrix_alice init\n# edit .env and data/workspace/*.md\ndocker compose up -d --build\ndocker compose exec app python3 -m matrix_alice doctor"
+pub const NONINTERACTIVE_CMD: str = "MATRIX_NONINTERACTIVE=1 ./install.sh"
+pub const UPDATE_CMD: str = "./install.sh update"
+pub const UNINSTALL_CMD: str = "./install.sh uninstall"
+pub const LOGS_CMD: str = "docker compose logs -f"
+pub const PAIR_CMD: str = "/nodes pair"
+pub const NODE_CMD: str = "git clone https://github.com/maivand-rahmani/matrix.git matrix\ncd matrix\n./install.sh --node --server https://YOUR-SERVER.ts.net --code CODE"
+pub const TAILSCALE_CMD: str = "tailscale serve --bg 8080"
+pub const AI_PROMPT: str = "Install Matrix on this server.\n1. Repository: https://github.com/maivand-rahmani/matrix. Clone it to ~/matrix and read docs/install.md, section \"If an AI agent installs it\".\n2. Check git, Docker and Docker Compose. Do not install or change anything on the system without my consent.\n3. Run MATRIX_NONINTERACTIVE=1 ./install.sh — it creates .env and stops.\n4. Never ask me to paste keys into chat and never print .env. Tell me exactly which lines I must fill in myself, then wait for me.\n5. When I say it is done, run ./install.sh again and show me what is ok, off or missing."
+
+pub struct Requirement {
+    pub tag: str
+    pub title: str
+    pub note: str
+    pub required: bool
+}
+
+pub fn requirements() -> Vec<Requirement> {
+    let out: Vec<Requirement> = []
+    out.push(Requirement { tag: "REQUIRED", title: "Linux + Docker", note: "A server with Docker, Docker Compose and git. The installer will not install them behind your back.", required: true })
+    out.push(Requirement { tag: "REQUIRED", title: "One model key", note: "OPENCODE_GO_API_KEY is the default brain. Other providers can be added later without a restart.", required: true })
+    out.push(Requirement { tag: "OPTIONAL", title: "Telegram bot", note: "A dedicated token from @BotFather. Long polling needs no public HTTPS; only one process may poll it.", required: false })
+    out.push(Requirement { tag: "OPTIONAL", title: "Alice + Station", note: "A public HTTPS webhook, a Yandex Dialogs skill and an x-token for direct speech. Voice via Quasar is unofficial.", required: false })
+    out
+}
+
+pub struct Aftercare {
+    pub label: str
+    pub cmd: str
+    pub note: str
+}
+
+pub fn aftercare() -> Vec<Aftercare> {
+    let out: Vec<Aftercare> = []
+    out.push(Aftercare { label: "Update", cmd: UPDATE_CMD.clone(), note: "Pulls the newest code, keeps .env, rebuilds and runs doctor." })
+    out.push(Aftercare { label: "Logs", cmd: LOGS_CMD.clone(), note: "Follow the container output while you talk to your agent." })
+    out.push(Aftercare { label: "Stop, keep data", cmd: UNINSTALL_CMD.clone(), note: "Stops the service and removes node units. Settings and data stay on disk." })
+    out
+}
+
+pub struct Permission {
+    pub flag: str
+    pub grants: str
+}
+
+pub fn node_permissions() -> Vec<Permission> {
+    let out: Vec<Permission> = []
+    out.push(Permission { flag: "(nothing)", grants: "System facts only: OS, disk, GPU and basic health." })
+    out.push(Permission { flag: "--read DIR", grants: "Read files inside that folder, nothing above it." })
+    out.push(Permission { flag: "--write DIR", grants: "Write files inside that folder." })
+    out.push(Permission { flag: "--allow-opencode", grants: "Run OpenCode sessions on the node." })
+    out.push(Permission { flag: "--allow-shell", grants: "Execute commands in the node user's shell." })
+    out
+}
+
+pub struct NodeStep {
+    pub title: str
+    pub note: str
+}
+
+pub fn node_steps() -> Vec<NodeStep> {
+    let out: Vec<NodeStep> = []
+    out.push(NodeStep { title: "Ask for a pairing code", note: "Send /nodes pair to the bot or run docker compose exec app python3 -m matrix_alice nodes pair on the server. The one-time code lasts ten minutes." })
+    out.push(NodeStep { title: "Keep the network private", note: "Use home LAN or Tailscale. On the main server, tailscale serve --bg 8080 exposes it to your tailnet only." })
+    out.push(NodeStep { title: "Run the node installer", note: "Requires git and Python 3.10+; Docker is not needed. On Linux or macOS it installs a systemd user unit or launchd agent; on other systems run the node manually." })
+    out.push(NodeStep { title: "Approve the device", note: "Press the Telegram button or run /nodes approve NAME. Permissions can be revoked on either side later." })
+    out
+}
+
+pub struct Wiring {
+    pub name: str
+    pub what: str
+    pub keys: str
+}
+
+pub fn wiring() -> Vec<Wiring> {
+    let out: Vec<Wiring> = []
+    out.push(Wiring { name: "Telegram", what: "Two-way chat, widgets, voice, files, alerts and the full control deck.", keys: "TELEGRAM_BOT_TOKEN · TELEGRAM_BRIDGE_ENABLED · TELEGRAM_OWNER_USER_IDS" })
+    out.push(Wiring { name: "Yandex Alice", what: "Voice skill on Station plus direct Quasar text and speech output.", keys: "WEBHOOK_SKILL_ID · YANDEX_X_TOKEN · YANDEX_STATION_DEVICE_ID" })
+    out.push(Wiring { name: "OpenCode tasks", what: "Let the agent write code and run long jobs on the host or another machine.", keys: "OPENCODE_BASE_URL · OPENCODE_PASSWORD · OPENCODE_DIR" })
+    out.push(Wiring { name: "Read-only mail", what: "List and read unread letters; never marks read, sends or deletes.", keys: "MAIL_IMAP_HOST · MAIL_USER · MAIL_PASSWORD" })
+    out.push(Wiring { name: "CalDAV calendar", what: "See upcoming events and add events without guests to the first calendar.", keys: "CALDAV_URL · CALDAV_USER · CALDAV_PASSWORD" })
+    out.push(Wiring { name: "Voice in Telegram", what: "Speech-to-text and spoken replies through a provider you choose.", keys: "TELEGRAM_STT_* · TELEGRAM_TTS_*" })
+    out.push(Wiring { name: "GitHub events", what: "Wake up on pushes, releases, issues, pull requests and failed CI.", keys: "events token · events repos add owner/repo" })
+    out.push(Wiring { name: "Public API", what: "Bearer-auth channel and event endpoints for your own programs.", keys: "MATRIX_API_TOKEN" })
+    out
+}
+
+pub struct EnvRow {
+    pub key: str
+    pub role: str
+}
+
+pub fn env_rows() -> Vec<EnvRow> {
+    let out: Vec<EnvRow> = []
+    out.push(EnvRow { key: "OPENCODE_GO_API_KEY", role: "Required brain key for the default provider." })
+    out.push(EnvRow { key: "TELEGRAM_BOT_TOKEN", role: "Telegram bot token from @BotFather." })
+    out.push(EnvRow { key: "TELEGRAM_OWNER_USER_IDS", role: "Your numeric Telegram id; the bot tells you if you do not know it." })
+    out.push(EnvRow { key: "USER_TIMEZONE", role: "Timezone for reminders, calendar and quiet hours (default Europe/Moscow)." })
+    out.push(EnvRow { key: "OPENCODE_BASE_URL", role: "OpenCode server address; leave empty to disable server tasks." })
+    out.push(EnvRow { key: "MATRIX_DB_PATH", role: "SQLite file with memory, goals, events and settings (/data/matrix.sqlite3 in Docker)." })
+    out.push(EnvRow { key: "MATRIX_API_TOKEN", role: "Enables bearer-auth channel and event APIs when set." })
+    out.push(EnvRow { key: "BIND_ADDRESS · PORT", role: "Where the web server listens (default 127.0.0.1:8080)." })
+    out.push(EnvRow { key: "PUID · PGID", role: "User and group inside the container; root installs fall back to 1000:1000." })
+    out
+}
+
+pub struct Faq {
+    pub q: str
+    pub a: str
+}
+
+pub fn faqs() -> Vec<Faq> {
+    let out: Vec<Faq> = []
+    out.push(Faq { q: "Is Alice required?", a: "No. Telegram alone is enough. The Alice skill needs public HTTPS, a Yandex Dialogs skill and, for spoken Station replies, an x-token." })
+    out.push(Faq { q: "What does it cost?", a: "Your server plus the model provider you choose. Telegram STT/TTS and other hosted services are optional and usually paid. Matrix itself is open source." })
+    out.push(Faq { q: "Can it break things?", a: "Yes, if you give it the rights. Confirmation is a barrier, not a sandbox: OpenCode, extensions and node commands run with the OS permissions they were granted." })
+    out.push(Faq { q: "Where do secrets live?", a: "In .env (mode 0600) or secrets.json beside the database on the server. They are never requested through chat, printed in logs or included in exports." })
+    out.push(Faq { q: "Can I skip install.sh?", a: "Yes. Run PYTHONPATH=src python3 -m matrix_alice init, fill .env and data/workspace/*.md, then docker compose up -d --build and docker compose exec app python3 -m matrix_alice doctor. The installer is just the guided path." })
+    out.push(Faq { q: "Can I use a local model?", a: "Yes. Ollama, LM Studio and any OpenAI-compatible endpoint can be a provider; assign it to one role or all of them." })
+    out.push(Faq { q: "When does Matrix itself run on Blood?", a: "Near future. The site you are reading is already written in Blood; the agent core is the next transplant. Python remains the supported runtime until then." })
+    out
+}

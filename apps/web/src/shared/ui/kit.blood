@@ -1,0 +1,106 @@
+/// Shared UI primitives. They know nothing about Matrix entities or pages.
+namespace shared.ui.kit
+
+pub fn brand_mark(mut v: web.View<()>) {
+    v.html(web.Html.trusted(r#"<svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path class="brand-mark__drop" d="M24 3.5C24 3.5 9.5 21.8 9.5 32.2a14.5 14.5 0 0 0 29 0C38.5 21.8 24 3.5 24 3.5Z"/><path class="brand-mark__glyph" d="M16 34V22l8 7 8-7v12" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#))
+}
+
+pub fn ooze(mut v: web.View<()>) {
+    v.html(web.Html.trusted(r#"<svg class="ooze" viewBox="0 0 1440 104" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="ooze__body" d="M0 0H1440V18c-26 10-42 0-62 8-18 7-22 30-38 30s-25-22-42-32c-23-12-48 2-58 23-6 13-8 33-21 33s-14-23-22-40c-10-22-42-25-62-15-18 9-21 27-34 27s-17-26-34-36c-24-13-52 2-62 24-6 13-8 29-20 29s-14-21-23-35c-12-20-42-23-61-12-16 10-22 22-33 22s-14-21-24-32c-15-17-43-16-59-3-10 9-15 18-27 18s-13-18-23-29c-14-15-40-15-57-5-13 8-20 14-32 14s-12-15-22-23C54 12 26 12 10 22 4 26 2 24 0 24Z"/><circle class="ooze__drop ooze__drop--a" cx="1052" cy="68" r="7"/><circle class="ooze__drop ooze__drop--b" cx="420" cy="52" r="5"/><circle class="ooze__drop ooze__drop--c" cx="1310" cy="46" r="4"/></svg>"#))
+}
+
+pub fn eyebrow(text: str, mut v: web.View<()>) {
+    v.p(class: "eyebrow") { v =>
+        v.span(class: "eyebrow__dot", decorative: true) { _v => }
+        v.text(text)
+    }
+}
+
+pub fn section_head(kicker: str, title: str, lead: str, mut v: web.View<()>) {
+    v.header(class: "section-head") { v =>
+        eyebrow(kicker, mut v)
+        v.h2(class: "section-title") { v => v.text(title) }
+        if !lead.is_empty() {
+            v.p(class: "section-lead") { v => v.text(lead) }
+        }
+    }
+}
+
+pub fn primary_link(href: str, label: str, mut v: web.View<()>) {
+    v.link(href, class: "btn btn--primary") { v =>
+        v.span { v => v.text(label) }
+        v.span(class: "btn__arrow", decorative: true) { v => v.text("↗") }
+    }
+}
+
+pub fn ghost_link(href: str, label: str, mut v: web.View<()>) {
+    v.link(href, class: "btn btn--ghost") { v =>
+        v.span { v => v.text(label) }
+        v.span(class: "btn__arrow", decorative: true) { v => v.text("→") }
+    }
+}
+
+pub fn arrow_link(href: str, label: str, mut v: web.View<()>) {
+    v.link(href, class: "arrow-link") { v =>
+        v.span { v => v.text(label) }
+        v.span(class: "arrow-link__mark", decorative: true) { v => v.text("↗") }
+    }
+}
+
+pub fn cmd_block(label: str, code: str, mut v: web.View<()>) {
+    v.div(class: "cmd") { v =>
+        v.div(class: "cmd__bar") { v =>
+            v.span(class: "cmd__label") { v => v.text(label) }
+            v.copy_button(code, "COPY", done: "COPIED", class: "cmd__copy")
+        }
+        v.pre(class: "cmd__pre") { v =>
+            v.code(class: "cmd__code") { v => v.text(code) }
+        }
+    }
+}
+
+pub fn inline_code(text: str, mut v: web.View<()>) {
+    v.code(class: "inline-code") { v => v.text(text) }
+}
+
+pub fn tag(text: str, tone: str, mut v: web.View<()>) {
+    // tone is one of: red, bone, muted, green, amber
+    let cls = if tone == "red" { "tag tag--red" }
+        else if tone == "bone" { "tag tag--bone" }
+        else if tone == "green" { "tag tag--green" }
+        else if tone == "amber" { "tag tag--amber" }
+        else { "tag tag--muted" }
+    v.cls("span", cls) { v => v.text(text) }
+}
+
+pub fn pulse_dot(mut v: web.View<()>) {
+    v.span(class: "pulse-dot", decorative: true) { _v => }
+}
+
+pub fn pad2(n: u64) -> str {
+    if n < 10u64 { "0${n}" } else { "${n}" }
+}
+
+pub struct SectionHead {
+    pub kicker: str
+    pub title: str
+    pub accent: str
+    pub lead: str
+}
+
+/// A section heading with a serif italic accent phrase after the main title.
+pub fn section_head_split(h: SectionHead, mut v: web.View<()>) {
+    v.header(class: "section-head") { v =>
+        eyebrow(h.kicker, mut v)
+        v.h2(class: "section-title") { v =>
+            v.text(h.title)
+            if !h.accent.is_empty() {
+                v.text(" ")
+                v.em(class: "section-title__accent") { v => v.text(h.accent) }
+            }
+        }
+        if !h.lead.is_empty() {
+            v.p(class: "section-lead") { v => v.text(h.lead) }
+        }
+    }
+}

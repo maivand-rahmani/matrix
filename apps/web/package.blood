@@ -1,0 +1,33 @@
+/// Matrix public site — static HTML generated in pure Blood.
+///
+/// Architecture follows Feature-Sliced Design under `src/`:
+///   app → pages → widgets → features → entities → shared
+/// Dependencies only ever point downward. A tiny Page trait keeps the app
+/// layer open for new pages and inverts the dependency on their metadata.
+Package {
+    name: "matrix_web"
+    src: "src"
+    entry: "app.main"
+    caps: [.Fs, .Stdio, .Env]
+    test_caps: [.Fs, .Stdio, .Env]
+    ffi: Ffi { symbols: ["bw_call"] }
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "8c85c3e72a82c64792a0ede1a312526b9948f596"
+                path: "pkg/web"
+            }
+        }
+        Dep {
+            name: "web.build"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "8c85c3e72a82c64792a0ede1a312526b9948f596"
+                path: "pkg/web/build"
+            }
+            caps: [.Fs, .Stdio]
+        }
+    ]
+}

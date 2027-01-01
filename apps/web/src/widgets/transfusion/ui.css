@@ -1,0 +1,66 @@
+/* widget: transfusion — always-dark band, NOW/NEXT/LATER stages, lab panel */
+
+.band.transfusion {
+--surface: #141013; --surface-2: #1d1519; --line: #35262c; --line-strong: #4a343c;
+--ink: #f2e9e6; --ink-soft: #cdbcc0; --ink-strong: #fdf7f4; --muted: #a18d92; --faint: #8f7b80;
+--accent: #c4162e; --accent-deep: #8c0a1e; --accent-hot: #e0314a; --accent-ink: #fff4f0;
+--red-text: #f26a7c; --green: #56d98d; --amber: #e6a84a; --bone: #e8dccf; --bg: #0f0507;
+--transfusion-accent: #f4576d;
+position: relative; isolation: isolate; overflow: hidden; padding-block: clamp(68px, 8.6vw, 128px);
+color: var(--ink); color-scheme: dark;
+background:
+radial-gradient(900px 560px at 6% -12%, rgb(196 22 46 / .3), transparent 62%),
+radial-gradient(780px 540px at 98% 92%, rgb(140 10 30 / .34), transparent 62%),
+linear-gradient(180deg, #1d070c 0%, #140609 46%, #0f0507 100%);
+border-block: 1px solid rgb(255 230 225 / .07) }
+.transfusion::before {
+content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+background: linear-gradient(rgb(255 255 255 / .026) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / .026) 1px, transparent 1px);
+background-size: 72px 72px;
+-webkit-mask-image: linear-gradient(180deg, rgb(0 0 0 / .9), transparent 82%); mask-image: linear-gradient(180deg, rgb(0 0 0 / .9), transparent 82%) }
+.transfusion::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; z-index: 1; pointer-events: none; background: linear-gradient(180deg, var(--transfusion-accent) 0%, var(--accent) 26%, var(--accent-deep) 62%, transparent 100%); opacity: .85 }
+.transfusion > .wrap { position: relative; z-index: 1 }
+.transfusion__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: clamp(28px, 3.6vw, 48px) }
+.transfusion__top .eyebrow { margin: 0; color: var(--transfusion-accent) }
+.transfusion__bag-tag { padding: 6px 10px; border: 1px solid rgb(244 87 109 / .45); border-radius: 2px; background: rgb(196 22 46 / .18); font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .16em; line-height: 1.4; text-transform: uppercase; color: #ffd0d6; white-space: nowrap }
+.transfusion__grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(32px, 4.5vw, 72px); align-items: start }
+.transfusion__copy { min-width: 0 }
+.transfusion__title { margin: 0 0 22px; font-family: var(--serif); font-size: clamp(2.5rem, 4.6vw, 4.3rem); font-weight: 500; line-height: 1.02; letter-spacing: -.022em; color: #fbf3f0 }
+.transfusion__title em { font-style: italic; color: var(--transfusion-accent) }
+.transfusion__lead { margin: 0 0 32px; max-width: 58ch; font-size: clamp(1rem, 1.15vw, 1.1rem); line-height: 1.66; color: #d9c4c4 }
+.transfusion__stages { position: relative; margin: 0 0 30px; padding: 0 0 0 26px; list-style: none }
+.transfusion__stages::before { content: ""; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 3px; border-radius: 3px; background: linear-gradient(180deg, #f4576d 0%, #c4162e 48%, #5a0813 100%) }
+.tstage { position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 14px; padding: 16px 0 }
+.tstage:first-child { padding-top: 2px }
+.tstage:last-child { padding-bottom: 0 }
+.tstage::before { content: ""; position: absolute; left: -26px; top: 22px; z-index: 1; width: 11px; height: 11px; border-radius: 50%; background: #f4576d; box-shadow: 0 0 0 4px #16070b, 0 0 14px rgb(244 87 109 / .65) }
+.tstage:first-child::before { top: 8px }
+.tstage:last-child::before { background: #4a0a15; border: 2px solid #c4162e; box-shadow: 0 0 0 4px #16070b }
+.tstage__label { padding-top: 5px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .16em; line-height: 1.4; color: #f4576d }
+.tstage__body { min-width: 0 }
+.tstage__title { margin: 0 0 5px; font-family: var(--serif); font-size: clamp(1.16rem, 1.4vw, 1.35rem); font-weight: 500; line-height: 1.2; color: #fbf3f0 }
+.tstage__note { margin: 0; max-width: 60ch; font-size: 14.5px; line-height: 1.58; color: #bba6a8 }
+.transfusion__caveat { display: grid; gap: 8px; margin: 0 0 30px; padding: 15px 17px; border: 1px dashed rgb(230 168 74 / .5); border-radius: 3px; background: rgb(230 168 74 / .08) }
+.transfusion__caveat-tag { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .16em; line-height: 1.4; color: #e6a84a }
+.transfusion__caveat-tag::before { content: ""; width: 6px; height: 6px; flex: none; background: #e6a84a; transform: rotate(45deg) }
+.transfusion__caveat p { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.58; color: #e9d7cf }
+.transfusion__links { display: flex; flex-wrap: wrap; gap: 6px 26px }
+.transfusion .arrow-link { color: #fbf3f0; border-color: rgb(255 255 255 / .28) }
+.transfusion .arrow-link__mark { color: var(--transfusion-accent) }
+.transfusion .arrow-link:hover { color: var(--transfusion-accent); border-color: var(--transfusion-accent) }
+.transfusion__lab { position: relative; min-width: 0; padding: clamp(14px, 1.8vw, 22px); border: 1px solid rgb(255 255 255 / .1); border-radius: 5px; background: linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / .015)); box-shadow: 0 30px 70px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .06) }
+.transfusion__caption { margin: 12px 0 16px; max-width: 66ch; font-size: 13px; line-height: 1.6; color: #b9a2a5 }
+.transfusion__caption .inline-code { border-color: rgb(255 255 255 / .14); background: rgb(255 255 255 / .06); color: #f2e9e6 }
+.transfusion__pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 8px }
+.transfusion__pipe-node { padding: 5px 9px; border: 1px solid rgb(255 255 255 / .14); border-radius: 2px; background: rgb(255 255 255 / .04); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .14em; line-height: 1.4; color: #e9d5d6; white-space: nowrap }
+.transfusion__pipe-arrow { font-size: 12px; line-height: 1; color: #c55a6b }
+.transfusion__pipe-node--hot { border-color: rgb(244 87 109 / .6); background: rgb(196 22 46 / .24); color: #ffd6dc }
+@media (max-width: 1024px) {
+.transfusion__grid { grid-template-columns: minmax(0, 1fr); gap: clamp(30px, 4vw, 44px) }
+.transfusion__lab { max-width: 720px }
+}
+@media (max-width: 560px) {
+.tstage { grid-template-columns: minmax(0, 1fr); gap: 5px }
+.tstage__label { padding-top: 0 }
+.transfusion__lab { padding: 12px }
+}

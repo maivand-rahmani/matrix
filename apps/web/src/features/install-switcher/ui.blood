@@ -1,0 +1,31 @@
+/// Feature: switch between the three ways to install Matrix (one paste, manual, AI agent).
+/// Uses Tier 1 tab actions; no WebAssembly required.
+namespace features.install_switcher
+
+pub fn render(mut v: web.View<()>) {
+    v.div(class: "ptabs") { v =>
+        v.div(class: "ptabs__tabs", role: "tablist", label: "Install method") { v =>
+            v.tab_button("install", "paste", "ONE PASTE", web.TabButtonOptions { selected: true, class: "ptab" })
+            v.tab_button("install", "manual", "MANUAL PATH", web.TabButtonOptions { class: "ptab" })
+            v.tab_button("install", "agent", "AI AGENT", web.TabButtonOptions { class: "ptab" })
+        }
+        v.tab_panel("install", "paste", web.TabPanelOptions { selected: true, class: "ppanel" }) { v =>
+            shared.ui.kit.cmd_block("SERVER / INTERACTIVE", entities.install.INSTALL_CMD, mut v)
+            v.p(class: "ppanel__note") { v =>
+                v.text("The installer asks a few questions: model key, optional Telegram token, assistant name, timezone and optional OpenCode address. Empty answers skip a question. It then builds the container, starts it and runs doctor. If the model key is still empty it writes .env and stops so you can fill it in, then run ./install.sh again.")
+            }
+        }
+        v.tab_panel("install", "manual", web.TabPanelOptions { class: "ppanel" }) { v =>
+            shared.ui.kit.cmd_block("MANUAL PATH / NO INSTALLER", entities.install.MANUAL_INIT_CMD, mut v)
+            v.p(class: "ppanel__note") { v =>
+                v.text("The installer is only a guided path. You can create .env and the workspace yourself, fill the keys, then bring the stack up with Docker Compose and run doctor. Manual setup skips the interactive questions, nothing more.")
+            }
+        }
+        v.tab_panel("install", "agent", web.TabPanelOptions { class: "ppanel" }) { v =>
+            v.p(class: "ppanel__note") { v =>
+                v.text("Hand this prompt to a coding agent that already has shell access to the server. It tells the agent to stop before secrets and never ask you to paste keys into chat.")
+            }
+            shared.ui.kit.cmd_block("PROMPT FOR THE AGENT", entities.install.AI_PROMPT, mut v)
+        }
+    }
+}

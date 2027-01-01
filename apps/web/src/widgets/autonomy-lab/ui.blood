@@ -1,0 +1,48 @@
+/// Home live demonstration: the Blood-to-wasm32 autonomy governor island.
+namespace widgets.autonomy_lab
+
+pub fn render(ctx: shared.config.PageContext, mut v: web.View<()>) {
+    let points: [(str, str, str); 3] = [
+        ("01", "Zero-import wasm32", "No npm, no framework runtime, no network imports. Blood compiles the island to a tiny module that hydrates the server HTML in place."),
+        ("02", "SSR first, JS optional", "The first paint is real HTML from the same draw function, so the panel is readable before — and without — WebAssembly."),
+        ("03", "Policy is not the model", "These levels and the taint gate mirror the deterministic rules in core/autonomy and core/brain/policy.py. A model never votes on what is allowed."),
+    ]
+    v.section(class: "band lab", id: "governor") { v =>
+        v.div(class: "wrap") { v =>
+            shared.ui.kit.section_head_split(
+                shared.ui.kit.SectionHead {
+                    kicker: "LIVE ISLAND / TIER 2",
+                    title: "A governor,",
+                    accent: "compiled from Blood.",
+                    lead: "The dial below is not a screenshot. It is a freestanding wasm32 module written in Blood, pre-rendered into this HTML and hydrated in your browser. Click a level; the policy answers.",
+                },
+                mut v,
+            )
+            v.div(class: "lab__grid") { v =>
+                v.div(class: "lab__stage") { v =>
+                    features.autonomy_governor.ui.render(ctx.wasm_url, mut v)
+                }
+                v.aside(class: "lab__side") { v =>
+                    v.p(class: "lab__side-label") { v => v.text("WHAT THIS DEMONSTRATES") }
+                    for i in 0..3u64 {
+                        v.div(class: "labpoint") { v =>
+                            v.span(class: "labpoint__num") { v => v.text(points[i].0) }
+                            v.div { v =>
+                                v.h3(class: "labpoint__title") { v => v.text(points[i].1) }
+                                v.p(class: "labpoint__note") { v => v.text(points[i].2) }
+                            }
+                        }
+                    }
+                    v.div(class: "lab__side-foot") { v =>
+                        v.p { v =>
+                            v.text("Source: ")
+                            shared.ui.kit.inline_code("apps/web/src/features/autonomy-governor", mut v)
+                            v.text(" · Tier 2 · one preloaded wasm32 module · no wasm on any other page.")
+                        }
+                        shared.ui.kit.arrow_link("/features/#autonomy", "Read about the goal engine", mut v)
+                    }
+                }
+            }
+        }
+    }
+}

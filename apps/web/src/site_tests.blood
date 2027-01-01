@@ -1,0 +1,72 @@
+/// Unit tests for the site's data model and invariants.
+namespace site_tests
+
+test "feature inventory is complete, unique and counted consistently" {
+    let groups = entities.feature.groups()
+    assert groups.len() == 14u64
+    assert entities.feature.group_count() == 14u64
+
+    let total = 0u64
+    for i in 0..groups.len() {
+        assert groups[i].items.len() > 0u64
+        assert !groups[i].id.is_empty()
+        assert !groups[i].title.is_empty()
+        total += groups[i].items.len()
+        let start = i + 1u64
+        for j in start..groups.len() {
+            assert groups[i].id != groups[j].id
+        }
+    }
+    assert total == 126u64
+    assert entities.feature.item_count() == total
+}
+
+test "release model keeps the Blood rewrite planned and history shipped" {
+    let next = entities.release.next()
+    assert next.status is .Planned
+    assert next.code == "NEXT"
+    assert next.items.len() == 3u64
+    assert !next.summary.is_empty()
+
+    let shipped = entities.release.shipped()
+    assert shipped.len() == 4u64
+    for i in 0..shipped.len() {
+        assert shipped[i].status is .Shipped
+        assert !shipped[i].code.is_empty()
+        assert !shipped[i].title.is_empty()
+        assert shipped[i].items.len() > 0u64
+    }
+    assert shipped[0u64].code == "SITE"
+    assert shipped[1u64].code == "2.0"
+}
+
+test "install model covers the whole protocol" {
+    assert entities.install.requirements().len() == 4u64
+    assert entities.install.aftercare().len() == 3u64
+    assert entities.install.node_steps().len() == 4u64
+    assert entities.install.node_permissions().len() == 5u64
+    assert entities.install.wiring().len() == 8u64
+    assert entities.install.env_rows().len() == 9u64
+    assert entities.install.faqs().len() == 7u64
+
+    assert !entities.install.INSTALL_CMD.is_empty()
+    assert entities.install.INSTALL_CMD.contains("./install.sh")
+    assert entities.install.NODE_CMD.contains("--node")
+    assert entities.install.NONINTERACTIVE_CMD.contains("MATRIX_NONINTERACTIVE=1")
+
+    let reqs = entities.install.requirements()
+    let required = 0u64
+    for i in 0..reqs.len() {
+        if reqs[i].required { required += 1u64 }
+    }
+    assert required == 2u64
+}
+
+test "navigation stays in sync with routes" {
+    let links = entities.navigation.primary()
+    assert links.len() == 3u64
+    assert links[0u64].href == "/features/"
+    assert links[1u64].href == "/changelog/"
+    assert links[2u64].key == "install"
+    assert links[2u64].href == "/install/"
+}

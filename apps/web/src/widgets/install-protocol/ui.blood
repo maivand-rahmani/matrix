@@ -1,0 +1,253 @@
+/// The full install protocol: requirements, quick start, aftercare, wiring, nodes, env and FAQ.
+namespace widgets.install_protocol
+
+pub fn render(mut v: web.View<()>) {
+    let reqs = entities.install.requirements()
+    let care = entities.install.aftercare()
+    let wiring = entities.install.wiring()
+    let steps = entities.install.node_steps()
+    let perms = entities.install.node_permissions()
+    let envs = entities.install.env_rows()
+    let faqs = entities.install.faqs()
+
+    v.section(class: "band protocol") { v =>
+        v.div(class: "wrap") { v =>
+            v.nav(class: "protocol__nav", label: "Install protocol sections") { v =>
+                v.span(class: "protocol__nav-label") { v => v.text("PROTOCOL") }
+                v.link("#requirements") { v => v.text("Requirements") }
+                v.link("#quickstart") { v => v.text("Quick start") }
+                v.link("#aftercare") { v => v.text("Aftercare") }
+                v.link("#wiring") { v => v.text("Wiring") }
+                v.link("#nodes") { v => v.text("Nodes") }
+                v.link("#env") { v => v.text(".env") }
+                v.link("#faq") { v => v.text("FAQ") }
+            }
+
+            // 01 — Requirements
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "requirements")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("01") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("BEFORE YOU DRAW BLOOD") }
+                        v.h2(class: "pblock__title") { v => v.text("What the server needs") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("A Linux server with Docker and Compose, plus git. The installer checks them and stops if something is missing — it will not install or change your system behind your back.")
+                        }
+                    }
+                }
+                v.div(class: "reqgrid") { v =>
+                    for i in 0..reqs.len() {
+                        entities.install.render_requirement(reqs[i], mut v)
+                    }
+                }
+                v.p(class: "pblock__fine") { v =>
+                    v.text("Messages follow your locale. Prefix commands with ")
+                    shared.ui.kit.inline_code("MATRIX_LANG=en", mut v)
+                    v.text(" for English output from the installer.")
+                }
+            }
+
+            // 02 — Quick start
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "quickstart")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("02") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("QUICK START") }
+                        v.h2(class: "pblock__title") { v => v.text("The guided install") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("Three ways to run it: one paste by hand, the step-by-step manual path, or hand this page's prompt to an AI agent on the server.")
+                        }
+                    }
+                }
+                features.install_switcher.render(mut v)
+                v.ol(class: "psteps") { v =>
+                    v.li { v =>
+                        v.strong { v => v.text("Check the host.") }
+                        v.text(" Docker, Docker Compose and git must already work; the installer waits for Docker to respond.")
+                    }
+                    v.li { v =>
+                        v.strong { v => v.text("Write .env (mode 0600).") }
+                        v.text(" Existing settings are never overwritten. PUID/PGID are set for the container user.")
+                    }
+                    v.li { v =>
+                        v.strong { v => v.text("Prepare the data folder.") }
+                        v.text(" data/ is created and ownership is fixed so the container can write its SQLite file.")
+                    }
+                    v.li { v =>
+                        v.strong { v => v.text("Build and start.") }
+                        v.text(" docker compose up -d --build --wait, then the doctor prints ok, off and missing lines.")
+                    }
+                    v.li { v =>
+                        v.strong { v => v.text("Fill what is missing.") }
+                        v.text(" Edit .env or data/workspace/*.md and run ./install.sh again; it keeps your values and applies them.")
+                    }
+                }
+                v.div(class: "protocol__split") { v =>
+                    v.div(class: "protocol__split-main") { v =>
+                        shared.ui.kit.cmd_block("NON-INTERACTIVE / SCRIPTS AND AGENTS", entities.install.NONINTERACTIVE_CMD, mut v)
+                        v.p(class: "pblock__fine") { v =>
+                            v.text("With no terminal or MATRIX_NONINTERACTIVE=1 the installer asks nothing. It creates .env and stops if the model key is empty; fill .env, then run ./install.sh again to build and start.")
+                        }
+                    }
+                    v.aside(class: "protocol__split-side") { v =>
+                        v.p(class: "callout__label") { v => v.text("NEVER IN CHAT") }
+                        v.p(class: "callout__text") { v =>
+                            v.text("Keys are only entered on the server. .env stays readable by you alone, secrets entered through the console go to secrets.json beside the database, and neither is printed in logs or exports.")
+                        }
+                    }
+                }
+            }
+
+            // 03 — Aftercare
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "aftercare")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("03") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("AFTERCARE") }
+                        v.h2(class: "pblock__title") { v => v.text("Update, logs, stop") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("Daily care is three commands. None of them throw away your settings or your memory.")
+                        }
+                    }
+                }
+                v.div(class: "aftercare__grid") { v =>
+                    for i in 0..care.len() {
+                        entities.install.render_aftercare(care[i], mut v)
+                    }
+                }
+            }
+
+            // 04 — Wiring
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "wiring")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("04") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("WIRING THE SENSES") }
+                        v.h2(class: "pblock__title") { v => v.text("Optional systems, one .env") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("Everything except the model brain is optional. Fill only the blocks you want; the rest stay off. Settings changed later through the console or CLI apply without a restart.")
+                        }
+                    }
+                }
+                v.div(class: "wiring__grid") { v =>
+                    for i in 0..wiring.len() {
+                        entities.install.render_wiring(wiring[i], mut v)
+                    }
+                }
+                v.p(class: "pblock__fine") { v =>
+                    v.text("Telegram needs a dedicated bot token and an owner id (the bot tells you your id if you write to it). Only one process may long-poll a token. Alice voice needs a public HTTPS webhook; direct Quasar speech uses an unofficial API and a one-time QR login.")
+                }
+            }
+
+            // 05 — Nodes
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "nodes")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("05") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("A SECOND PAIR OF HANDS") }
+                        v.h2(class: "pblock__title") { v => v.text("Matrix Nodes") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("Your laptop, home server or GPU box joins as a node. It needs git and Python 3.10+, not Docker. Nodes call the server outbound — no inbound ports open on the node, and the public node API is off by default.")
+                        }
+                    }
+                }
+                v.div(class: "nodes__grid") { v =>
+                    v.ol(class: "nsteps") { v =>
+                        for i in 0..steps.len() {
+                            entities.install.render_node_step(i + 1u64, steps[i], mut v)
+                        }
+                    }
+                    v.div(class: "nodes__cmds") { v =>
+                        shared.ui.kit.cmd_block("ON THE MAIN SERVER / TAILNET ONLY", entities.install.TAILSCALE_CMD, mut v)
+                        shared.ui.kit.cmd_block("ON THE SECOND COMPUTER", entities.install.NODE_CMD, mut v)
+                        v.p(class: "pblock__fine") { v =>
+                            v.text("Ask for a code in Telegram with ")
+                            shared.ui.kit.inline_code(entities.install.PAIR_CMD, mut v)
+                            v.text(" or run docker compose exec app python3 -m matrix_alice nodes pair on the server. The code is single-use and lasts ten minutes; approve the device in Telegram or with /nodes approve NAME.")
+                        }
+                    }
+                }
+                v.div(class: "permissions") { v =>
+                    v.p(class: "permissions__label") { v => v.text("WHAT THE NODE GRANTS / ADD FLAGS TO THE NODE INSTALL") }
+                    v.div(class: "permissions__grid") { v =>
+                        for i in 0..perms.len() {
+                            entities.install.render_permission(perms[i], mut v)
+                        }
+                    }
+                    v.p(class: "pblock__fine") { v =>
+                        v.text("By default the server sees only system facts. The node grants extra permissions locally when you run the installer or use PYTHONPATH=src python3 -m matrix_alice node allow; the server can revoke them later. Destructive commands still ask, and an interrupted job is marked lost rather than silently retried.")
+                    }
+                }
+            }
+
+            // 06 — Env
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "env")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("06") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("THE .ENV CHEAT SHEET") }
+                        v.h2(class: "pblock__title") { v => v.text("The lines that matter") }
+                        v.p(class: "pblock__lead") { v =>
+                            v.text("These are the common knobs. Provider keys, voice, mail, CalDAV and extension settings have their own blocks in env.example and docs/agent.md.")
+                        }
+                    }
+                }
+                v.div(class: "envtable") { v =>
+                    v.div(class: "envtable__head") { v =>
+                        v.span { v => v.text("KEY") }
+                        v.span { v => v.text("WHAT IT DOES") }
+                    }
+                    for i in 0..envs.len() {
+                        entities.install.render_env_row(envs[i], mut v)
+                    }
+                }
+            }
+
+            // 07 — FAQ
+            v.el("section", class: "pblock") { v =>
+                v.attr("id", "faq")
+                v.header(class: "pblock__head") { v =>
+                    v.span(class: "pblock__index") { v => v.text("07") }
+                    v.div(class: "pblock__intro") { v =>
+                        v.p(class: "pblock__kicker") { v => v.text("QUESTIONS BEFORE THE NEEDLE") }
+                        v.h2(class: "pblock__title") { v => v.text("FAQ") }
+                    }
+                }
+                v.div(class: "faqlist") { v =>
+                    for i in 0..faqs.len() {
+                        entities.install.render_faq(faqs[i], mut v)
+                    }
+                }
+            }
+
+            v.div(class: "protocol__end") { v =>
+                v.div { v =>
+                    v.p(class: "protocol__end-title") { v => v.text("Want the long version?") }
+                    v.p(class: "protocol__end-note") { v =>
+                        v.text("The repository keeps the full manual: install, architecture, agent loop, nodes, Telegram, extensions and management.")
+                    }
+                }
+                v.div(class: "protocol__end-links") { v =>
+                    v.link("${shared.config.DOCS_URL}/install.md", class: "btn btn--ghost") { v =>
+                        v.span { v => v.text("Install docs") }
+                        v.span(class: "btn__arrow", decorative: true) { v => v.text("↗") }
+                    }
+                    v.link("${shared.config.DOCS_URL}/agent.md", class: "btn btn--ghost") { v =>
+                        v.span { v => v.text("Agent docs") }
+                        v.span(class: "btn__arrow", decorative: true) { v => v.text("↗") }
+                    }
+                    v.link(shared.config.REPO_URL, class: "btn btn--ghost") { v =>
+                        v.span { v => v.text("Source on GitHub") }
+                        v.span(class: "btn__arrow", decorative: true) { v => v.text("↗") }
+                    }
+                }
+            }
+        }
+    }
+}

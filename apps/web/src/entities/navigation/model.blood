@@ -1,0 +1,24 @@
+/// Site navigation model. Header and footer render these links.
+namespace entities.navigation
+
+pub struct NavLink {
+    pub key: str
+    pub label: str
+    pub href: str
+}
+
+pub fn primary() -> Vec<NavLink> {
+    let out: Vec<NavLink> = []
+    out.push(NavLink { key: "features", label: "Anatomy", href: "/features/" })
+    out.push(NavLink { key: "changelog", label: "Changelog", href: "/changelog/" })
+    out.push(NavLink { key: "install", label: "Install", href: "/install/" })
+    out
+}
+
+pub fn footer_secondary() -> Vec<NavLink> {
+    let out: Vec<NavLink> = []
+    out.push(NavLink { key: "repo", label: "GitHub", href: shared.config.REPO_URL.clone() })
+    out.push(NavLink { key: "docs", label: "Documentation", href: shared.config.DOCS_URL.clone() })
+    out.push(NavLink { key: "blood", label: "Blood language", href: shared.config.BLOOD_URL.clone() })
+    out
+}

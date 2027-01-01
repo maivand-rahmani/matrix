@@ -1,0 +1,57 @@
+/// Presentation helpers for install protocol data.
+namespace entities.install
+
+pub fn render_requirement(r: Requirement, mut v: web.View<()>) {
+    let cls = if r.required { "req req--required" } else { "req req--optional" }
+    v.cls("article", cls) { v =>
+        v.span(class: "req__tag") { v => v.text(r.tag) }
+        v.h3(class: "req__title") { v => v.text(r.title) }
+        v.p(class: "req__note") { v => v.text(r.note) }
+    }
+}
+
+pub fn render_aftercare(a: Aftercare, mut v: web.View<()>) {
+    v.div(class: "after") { v =>
+        shared.ui.kit.cmd_block(a.label, a.cmd, mut v)
+        v.p(class: "after__note") { v => v.text(a.note) }
+    }
+}
+
+pub fn render_permission(p: Permission, mut v: web.View<()>) {
+    v.div(class: "permission") { v =>
+        v.code(class: "permission__flag") { v => v.text(p.flag) }
+        v.p(class: "permission__grants") { v => v.text(p.grants) }
+    }
+}
+
+pub fn render_node_step(index: u64, s: NodeStep, mut v: web.View<()>) {
+    v.li(class: "nstep") { v =>
+        v.span(class: "nstep__num") { v => v.text(shared.ui.kit.pad2(index)) }
+        v.div(class: "nstep__body") { v =>
+            v.h3(class: "nstep__title") { v => v.text(s.title) }
+            v.p(class: "nstep__note") { v => v.text(s.note) }
+        }
+    }
+}
+
+pub fn render_wiring(w: Wiring, mut v: web.View<()>) {
+    v.div(class: "wiring") { v =>
+        v.h3(class: "wiring__name") { v => v.text(w.name) }
+        v.p(class: "wiring__what") { v => v.text(w.what) }
+        v.code(class: "wiring__keys") { v => v.text(w.keys) }
+    }
+}
+
+pub fn render_env_row(e: EnvRow, mut v: web.View<()>) {
+    v.div(class: "envrow") { v =>
+        v.code(class: "envrow__key") { v => v.text(e.key) }
+        v.p(class: "envrow__role") { v => v.text(e.role) }
+    }
+}
+
+pub fn render_faq(f: Faq, mut v: web.View<()>) {
+    v.details(class: "faq") { v =>
+        v.summary(class: "faq__q") { v => v.text(f.q) }
+        v.p(class: "faq__a") { v => v.text(f.a) }
+    }
+}

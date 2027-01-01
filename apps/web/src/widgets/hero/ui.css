@@ -1,0 +1,83 @@
+/* widget: hero — editorial opening + specimen card (blood bag + ECG) */
+
+.hero { position: relative; padding-top: clamp(44px, 6vw, 88px); padding-bottom: clamp(46px, 6vw, 92px) }
+.hero__grid { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: clamp(32px, 5vw, 76px); align-items: center }
+.hero__copy { min-width: 0 }
+.hero__kicker { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 22px; font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .16em; line-height: 1.5; text-transform: uppercase; color: var(--muted) }
+.hero__kicker-mark { position: relative; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent-hot) }
+.hero__kicker-mark::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--accent-hot); animation: pulse-ring 2.4s cubic-bezier(.2, .6, .3, 1) infinite }
+.hero__title { margin: 0 0 24px; font-family: var(--serif); font-size: clamp(3rem, 7.2vw, 6.5rem); font-weight: 500; line-height: .93; letter-spacing: -.028em; color: var(--ink); text-wrap: balance }
+.hero__accent { display: block; font-style: italic; font-weight: 500; color: var(--red-text) }
+.hero__lead { margin: 0; max-width: 54ch; font-size: clamp(1.02rem, 1.25vw, 1.16rem); line-height: 1.64; color: var(--ink-soft) }
+.hero__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px }
+.hero__proof { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .13em; line-height: 1.5; text-transform: uppercase; color: var(--muted) }
+.hero__proof-item { white-space: nowrap }
+.hero__proof-dot { color: var(--accent-hot); font-size: 12px; line-height: 1 }
+.hero__proof-item--live { display: inline-flex; align-items: center; gap: 7px; color: var(--green) }
+.hero__proof-item--live::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green) }
+.specimen { position: relative; isolation: isolate; width: 100%; min-width: 0; padding: clamp(16px, 2vw, 22px); border: 1px solid var(--line); border-radius: 5px; background: linear-gradient(165deg, var(--surface-2), var(--surface) 62%); box-shadow: var(--shadow); transform: rotate(1.1deg); transition: transform .5s var(--ease), border-color .3s }
+.specimen:hover { transform: rotate(0deg) translateY(-2px); border-color: var(--line-strong) }
+.specimen::before {
+content: ""; position: absolute; inset: -8px; z-index: 2; pointer-events: none; opacity: .85;
+background:
+linear-gradient(var(--accent-hot), var(--accent-hot)) left top / 14px 1px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) left top / 1px 14px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) right top / 14px 1px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) right top / 1px 14px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) left bottom / 14px 1px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) left bottom / 1px 14px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) right bottom / 14px 1px no-repeat,
+linear-gradient(var(--accent-hot), var(--accent-hot)) right bottom / 1px 14px no-repeat }
+.specimen__top { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 11px; border-bottom: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
+.specimen__id { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); white-space: nowrap }
+.specimen__id::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50% 50% 50% 0; background: var(--accent-hot); transform: rotate(-45deg) }
+.specimen__code { padding: 3px 7px; border: 1px solid var(--accent-line); border-radius: 2px; background: var(--accent-soft); color: var(--red-text); white-space: nowrap }
+.specimen__art { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 14px; align-items: stretch; margin-top: 14px }
+.specimen__bag { position: relative; display: flex; align-items: center; justify-content: center; min-height: 232px; padding: 10px 8px 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; background: var(--bag-pane) }
+.bag { width: 100%; max-width: 178px; height: auto; overflow: visible; filter: drop-shadow(0 16px 22px rgb(0 0 0 / .42)) }
+:root[data-theme="plasma"] .bag { filter: drop-shadow(0 14px 18px rgb(60 20 28 / .22)) }
+.bag__port { fill: var(--bag-port) }
+.bag__body { fill: var(--bag-glass) }
+.bag__glass { fill: url(#bagGlass); opacity: .9 }
+.bag__outline { fill: none; stroke: var(--bag-edge); stroke-width: 1.4 }
+.bag__fluid { fill: url(#bagFluid); animation: bag-fluid 4.6s ease-in-out infinite }
+.bag__wave { fill: #e0314a; opacity: .5; animation: bag-wave 5.4s ease-in-out infinite }
+.bag__bubble { fill: rgb(255 222 216 / .6); transform-box: fill-box; transform-origin: center; animation: bag-bubble 4.2s ease-in-out infinite }
+.bag__bubble--a { animation-duration: 4.4s; animation-delay: -1.2s }
+.bag__bubble--b { animation-duration: 5.2s; animation-delay: -2.8s }
+.bag__bubble--c { animation-duration: 3.6s; animation-delay: -.6s }
+.bag__label { fill: #fff3ec }
+.bag__label-line { fill: #3a1a22 }
+.bag__tube { fill: none; stroke: var(--bag-edge); stroke-width: 2.4; stroke-linecap: round }
+.bag__drip { fill: #e0314a; transform-box: fill-box; transform-origin: center; animation: bag-drip 3.2s ease-in infinite }
+.bag__drip--a { animation-delay: 0s }
+.bag__drip--b { animation-delay: 1.6s; animation-duration: 3.6s }
+.specimen__monitor { display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+.specimen__monitor-label { display: flex; align-items: center; gap: 8px; margin: 0; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
+.specimen__monitor-label::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: #56d98d; box-shadow: 0 0 8px #56d98d; animation: ecg-blink 1.8s ease-in-out infinite }
+.ecg { width: 100%; height: auto; aspect-ratio: 420 / 84; overflow: hidden; border: 1px solid #2b1d22; border-radius: 3px; background: radial-gradient(120% 150% at 50% 0%, rgb(86 217 141 / .08), transparent 62%), #0b0709; box-shadow: inset 0 0 22px rgb(0 0 0 / .6); color-scheme: dark }
+.ecg__grid { fill: none; stroke: #33242a; stroke-width: 1; vector-effect: non-scaling-stroke }
+.ecg__line { fill: none; stroke: #56d98d; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 720; stroke-dashoffset: 0; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 5px rgb(86 217 141 / .55)); animation: ecg-sweep 5.6s linear infinite }
+.ecg__dot { fill: #56d98d; filter: drop-shadow(0 0 6px rgb(86 217 141 / .8)); animation: ecg-blink 1.6s ease-in-out infinite }
+.vitals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 }
+.vital { min-width: 0; padding: 8px 10px 9px; border: 1px solid var(--line); border-radius: 3px; background: linear-gradient(180deg, var(--surface-2), var(--surface)) }
+.vital__label { display: block; font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: .14em; line-height: 1.4; color: var(--muted) }
+.vital__value { margin: 4px 0 0; font-family: var(--mono); font-size: 12.5px; font-weight: 500; letter-spacing: .015em; line-height: 1.35; color: var(--ink); white-space: nowrap }
+.vital__value--red { font-weight: 600; color: var(--red-text) }
+.specimen__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 8.5px; font-weight: 500; letter-spacing: .13em; line-height: 1.5; color: var(--faint) }
+@media (max-width: 1080px) {
+.hero__grid { grid-template-columns: minmax(0, 1fr); gap: clamp(34px, 5vw, 56px) }
+.hero__title { font-size: clamp(3rem, 9vw, 5.8rem) }
+.specimen { max-width: 620px; margin-inline: auto; transform: rotate(.6deg) }
+}
+@media (max-width: 620px) {
+.specimen { transform: none }
+.specimen:hover { transform: translateY(-2px) }
+}
+@media (max-width: 520px) {
+.specimen__art { grid-template-columns: minmax(0, 1fr) }
+.specimen__bag { min-height: 0; padding: 14px 10px 20px }
+.bag { max-width: 186px }
+.hero__proof { gap: 6px 10px; font-size: 9.5px }
+.hero__proof-dot { display: none }
+}

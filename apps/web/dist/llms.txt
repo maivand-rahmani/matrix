@@ -1,0 +1,18 @@
+# Matrix
+
+> A self-hosted personal AI agent with a pulse. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.
+
+## Pages
+
+- / — overview, circulation, the near-future Blood transfusion, live wasm32 autonomy island
+- /features/ — complete capability inventory: 14 groups, 126 entries, six honest states
+- /changelog/ — planned Blood transfusion plus shipped 2.0, 1.x and 1.0 releases
+- /install/ — requirements, installer, manual path, AI-agent prompt, nodes, .env and FAQ
+
+## Facts
+
+- Runtime today: Python 3.10+, Docker Compose, SQLite (WAL), stdlib HTTP server.
+- Sources: https://github.com/maivand-rahmani/matrix
+- Website source: apps/web/ written in Blood 0.0.30 with blood-web; static output built for Vercel.
+- The agent rewrite on Blood is planned, not shipped. Python remains supported until it ships.
+- Safety: confirmation is decided by deterministic code, never by the model; it is a barrier, not a sandbox.
