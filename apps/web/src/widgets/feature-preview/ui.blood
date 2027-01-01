@@ -13,7 +13,7 @@ pub fn render(mut v: web.View<()>) {
                     kicker: "THE ANATOMY",
                     title: "Everything it can do.",
                     accent: "And what it cannot.",
-                    lead: "A complete, honestly labelled inventory of Matrix 2.0 — every channel, loop, provider and limit. Six chapters here; all fourteen on the anatomy page.",
+                    lead: "A complete, honestly labelled inventory of Matrix 0.2 — every channel, loop, provider and limit. Six chapters here; all fourteen on the anatomy page.",
                 },
                 mut v,
             )

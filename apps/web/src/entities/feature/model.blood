@@ -286,7 +286,7 @@ pub fn groups() -> Vec<FeatureGroup> {
     })
     let g: Vec<FeatureItem> = []
     g.push(future("Matrix on Blood", "Near future: the agent itself moves to Blood. Python remains the supported runtime today."))
-    g.push(caveat("Real-world 2.0 validation", "Phases 1-9 passed with automated tests and a stub model; live third-party checks are pending."))
+    g.push(caveat("Real-world 0.2 validation", "Phases 1-9 passed with automated tests and a stub model; live third-party checks are pending."))
     g.push(absent("Speaker volume and rooms", "No room or device selection and no direct hardware-volume API; /music only relays louder or quieter voice commands to Alice."))
     g.push(absent("Google Calendar OAuth", "Calendars connect through CalDAV app passwords instead."))
     g.push(absent("Sending or deleting mail", "IMAP access is read-only by design."))

@@ -12,11 +12,13 @@ import subprocess
 import threading
 import time
 
+from ... import __version__
+
 PROTOCOL = "2026-07-28"
 LEGACY_PROTOCOL = "2025-06-18"
 PROBE_SEC = 5.0
 MAX_MESSAGE_CHARS = 400_000
-CLIENT = {"name": "matrix-alice", "version": "2.0"}
+CLIENT = {"name": "matrix-alice", "version": __version__}
 
 
 class McpError(RuntimeError):

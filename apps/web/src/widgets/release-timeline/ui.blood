@@ -23,7 +23,7 @@ pub fn render(mut v: web.View<()>) {
             }
             v.div(class: "timeline__foot") { v =>
                 v.p { v =>
-                    v.text("Dates come from the repository history and docs. Matrix 2.0 phases 1–9 passed automated tests and staged restart scenarios with a stub model; live provider, Telegram, MCP and two-machine checks were still pending at this snapshot. The ")
+                    v.text("Dates and version labels come from the repository's git history; older milestones without a version bump use their commit hash. The current product version is 0.2.1. Phases 1–9 passed automated tests and staged restart scenarios with a stub model; live provider, Telegram, MCP and two-machine checks were still pending at this snapshot. The ")
                     v.link("/features/#edges", class: "inline-link") { v => v.text("edges list") }
                     v.text(" keeps that visible.")
                 }

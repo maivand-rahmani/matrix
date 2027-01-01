@@ -9,7 +9,7 @@ impl shared.lib.page.Page for Features {
         shared.config.PageMeta {
             route: "/features/"
             title: "Anatomy — every Matrix capability, labelled honestly"
-            description: "The complete Matrix 2.0 capability inventory: 14 groups and 126 entries, from channels and autonomy to what deliberately is not in the box."
+            description: "The complete Matrix 0.2.1 capability inventory: 14 groups and 126 entries, from channels and autonomy to what deliberately is not in the box."
         }
     }
     fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
@@ -24,7 +24,7 @@ impl shared.lib.page.Page for Features {
                         kicker: "ANATOMY / EVERYTHING WE HAVE",
                         title: "Every capability,",
                         accent: "on the record.",
-                        lead: "A complete inventory of Matrix 2.0: what works in the box, what needs your keys, and what is deliberately absent or still ahead. Read the labels — they are the point.",
+                        lead: "A complete inventory of Matrix 0.2.1: what works in the box, what needs your keys, and what is deliberately absent or still ahead. Read the labels — they are the point.",
                         meta: "${shared.ui.kit.pad2(groups)} groups · ${entries} entries · 6 honest states · source: docs at 27d1c54",
                     },
                     mut v,

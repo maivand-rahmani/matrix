@@ -310,7 +310,7 @@ class Settings:
     caldav_password: str = ""
     workspace_dir: str = ""  # empty: "workspace" next to the database
     plugins_dir: str = ""  # empty: no extra tools
-    # Matrix 2.0: secrets, extensions and devices.
+    # Matrix 0.2: secrets, extensions and devices.
     secrets_file: str = ""  # empty: "secrets.json" next to the database
     extensions_dir: str = ""  # empty: "extensions" next to the database
     nodes_enabled: bool = True

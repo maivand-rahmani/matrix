@@ -1,4 +1,8 @@
 /// Release history and the honest "next" entry, owned by the release entity.
+///
+/// Every shipped entry is grounded in the repository's git history: versions
+/// match pyproject.toml where a bump exists, and older milestones without a
+/// version bump use their commit hash instead of invented release numbers.
 namespace entities.release
 
 @derive(Copy, Eq, Show)
@@ -34,70 +38,66 @@ pub fn next() -> Release {
 
 pub fn shipped() -> Vec<Release> {
     let out: Vec<Release> = []
-    out.push(site_release())
-    out.push(two_release())
-    out.push(telegram_release())
+    out.push(current_release())
+    out.push(control_center_release())
+    out.push(mini_app_release())
     out.push(foundation_release())
     out
 }
 
-priv fn site_release() -> Release {
+priv fn current_release() -> Release {
     let items: Vec<str> = []
-    items.push("Site 0.2.0: the hematology system goes 3D — a WebGL2 hero blood flow, five-chamber circulation reactor, floating biconcave cells and perspective editorial slabs.")
+    items.push("Site 0.2.1: the hematology system goes 3D — a WebGL2 hero blood flow, five-chamber circulation reactor, floating biconcave cells and perspective editorial slabs (0a303bc).")
     items.push("Three home islands — hero field, circulation reactor and autonomy governor — share one preloaded wasm32 module, with CSS fallbacks in the server HTML before hydration.")
     items.push("Three routes beside home: the complete capability anatomy, the transfusion changelog and the full install protocol.")
     items.push("Feature-Sliced Design source tree (app > pages > widgets > features > entities > shared) with one small Page trait for SOLID composition.")
-    items.push("Pure Blood static builder on blood-web: 0 bytes of JavaScript on 404, a Tier 1 tap runtime for tabs, copy and theme, and Blood-generated WebGL2 command buffers.")
-    items.push("A hematology visual system: specimen bag and ECG, dripping edge, marquee ticker, plasma light theme and static output for Vercel with long-lived caching and security headers.")
+    items.push("Fix Mini App startup crash and version asset URLs (9d54b16).")
+    items.push("Bump the product version to 0.2.1 in pyproject.toml, matrix_alice/__init__.py and AGENTS.md (0050a9f).")
+    Release {
+        code: "0.2.1"
+        date: "2027-01-01"
+        kicker: "BLOODLINE / CURRENT"
+        title: "The site gets a pulse."
+        summary: "Version 0.2.1 is the current line in version control. The website becomes a Blood program with WebGL2 3D depth and motion, while the agent remains Python 3.10+."
+        items: move items
+        note: "Current release. Git: 0a303bc, 9d54b16, 0050a9f."
+        status: .Shipped
+    }
+}
+
+priv fn control_center_release() -> Release {
+    let items: Vec<str> = []
+    items.push("Organize the Mini App into Today, Work, Agents, System and Settings.")
+    items.push("Add agent runs with retry and truncation notices, management screens, extension fingerprint consent, and calendar, notes and goal editing.")
+    items.push("Add the command parity inventory, a reduced chat menu, and bump-my-version versioning docs.")
+    items.push("Goal Engine, Event Engine, Model Hub, Matrix Nodes, Extensions and the single CLI/Telegram control layer remain the agent baseline.")
+    items.push("Set the product version to 0.2.0 in pyproject.toml and matrix_alice/__init__.py (f46d1ff).")
     Release {
         code: "0.2.0"
         date: "2027-01-01"
-        kicker: "BLOODLINE"
-        title: "The site gets a pulse."
-        summary: "Site 0.2.0: a complete redesign and rewrite, now rendered with WebGL2 3D depth and motion — the Matrix website is a Blood program, not a folder of hand-written HTML."
+        kicker: "MINI APP / CONTROL CENTER"
+        title: "The owner's control center."
+        summary: "The Mini App expands from a remote panel into the owner's control center, and the product version in git moves to 0.2.0."
         items: move items
-        note: ""
+        note: "Git: f46d1ff. Verification note: live third-party and two-machine checks were still pending at this snapshot."
         status: .Shipped
     }
 }
 
-priv fn two_release() -> Release {
+priv fn mini_app_release() -> Release {
     let items: Vec<str> = []
-    items.push("Goal Engine: readiness criteria, dependency-aware plans, journals and questions that survive restarts.")
-    items.push("Event Engine and autonomous runtime: durable queue, dedupe, retries, wake-ups and an instant autonomy off switch.")
-    items.push("Model Hub: eight provider families, fourteen role bindings, reasoning effort, fallbacks, daily budgets and paid-only opt-in.")
-    items.push("Memory 2.0: typed knowledge, trust levels, disputes, agent notes and working memory.")
-    items.push("Matrix Nodes: pair other computers with one-time codes, outbound polling and per-device permissions.")
-    items.push("Extensions, MCP and external APIs: tools in any language, MCP servers, triggers, workers, channels and providers.")
-    items.push("One control layer for CLI and Telegram; secrets stay on the server and changes apply without a restart.")
-    items.push("Phases 1-9 pass automated tests and staged restart scenarios with a stub model.")
+    items.push("Add the Telegram Mini App and a direct line through the speaker (3441251).")
+    items.push("Add a layered Telegram Mini App and confirmed task runs (63c0bdc).")
+    items.push("Update the site feature list for the Telegram Mini App (1cef1f3).")
+    items.push("Full command catalogue, safe Markdown, inline screens, voice in and out, exports with secret redaction, roles, allowlists, audit log and alert muting.")
     Release {
-        code: "2.0"
+        code: "63c0bdc"
         date: "2027-01-01"
-        kicker: "AUTONOMY"
-        title: "The agent that stays alive between messages."
-        summary: "Matrix grows from a reactive assistant into a self-hosted autonomous agent with durable goals, events, knowledge and a real control plane."
-        items: move items
-        note: "Verification note: real OpenCode Go, OpenCode, Telegram, mail, calendar, GitHub, MCP servers and a two-machine node setup had not been exercised live at this snapshot."
-        status: .Shipped
-    }
-}
-
-priv fn telegram_release() -> Release {
-    let items: Vec<str> = []
-    items.push("Full command catalogue, safe Markdown with tables and code, streamed answer drafts and a friendly long-message fallback.")
-    items.push("Bot API widgets, inline screens, persistent menu, choose-one prompts and a Station column remote.")
-    items.push("Voice in and out via STT/TTS, photo and document handling, plus Markdown, JSON and CSV exports with secret redaction.")
-    items.push("Roles, allowlists, rate limits, audit log, one-time callback tokens and alert muting with recovery notices.")
-    items.push("Templates, digests, failed-job triage and per-chat model and agent settings.")
-    Release {
-        code: "1.x"
-        date: "2026-12-29"
-        kicker: "TELEGRAM OVERHAUL"
+        kicker: "TELEGRAM MINI APP"
         title: "A cockpit, not a chat bridge."
-        summary: "The Telegram side gets the full treatment: rich answers, widgets, voice, exports, alerts and live settings."
+        summary: "The Telegram side gains the Mini App, a direct line through the speaker and confirmed task runs. No version bump was recorded in git, so the entry is pinned to its commit."
         items: move items
-        note: ""
+        note: "Git: 3441251, 63c0bdc, 1cef1f3."
         status: .Shipped
     }
 }
@@ -110,13 +110,13 @@ priv fn foundation_release() -> Release {
     items.push("One-command Docker installer, doctor diagnostics, systemd units and log tooling.")
     items.push("A deterministic confirmation policy for dangerous actions, never delegated to the model.")
     Release {
-        code: "1.0"
-        date: "BEFORE 2026-12-29"
+        code: "1.0.0"
+        date: "2027-01-01"
         kicker: "FOUNDATION"
-        title: "Matrix 1.0: a personal agent on your own server."
-        summary: "The first complete self-hosted assistant: voice on the Station, a Telegram bridge, OpenCode for real work and a deterministic safety policy."
+        title: "Matrix: a personal agent on your own server."
+        summary: "Initial import, versioned 1.0.0 in pyproject.toml at 27d1c54: the first complete self-hosted assistant with voice on the Station, a Telegram bridge, OpenCode and a deterministic safety policy."
         items: move items
-        note: ""
+        note: "Git: 27d1c54."
         status: .Shipped
     }
 }

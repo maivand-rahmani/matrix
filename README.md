@@ -35,7 +35,7 @@ cd matrix
 
 ## Документы
 
-- **Matrix 2.0: как устроен автономный агент**: [`docs/matrix2.md`](docs/matrix2.md)
+- **Matrix 0.2: как устроен автономный агент**: [`docs/matrix2.md`](docs/matrix2.md)
 - Управление (цели, модели, лимиты): [`docs/management.md`](docs/management.md)
 - Другие компьютеры: [`docs/nodes.md`](docs/nodes.md)
 - Расширения и API: [`docs/extensions.md`](docs/extensions.md)

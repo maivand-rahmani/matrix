@@ -9,7 +9,7 @@ impl shared.lib.page.Page for Changelog {
         shared.config.PageMeta {
             route: "/changelog/"
             title: "Changelog — Matrix history and the transfusion to Blood"
-            description: "Shipped Matrix releases, the Matrix 2.0 changes, and the planned near-future rewrite of the agent itself in Blood."
+            description: "Shipped Matrix releases from git history, version 0.2.1, and the planned near-future rewrite of the agent itself in Blood."
         }
     }
     fn render(_page: Self, _ctx: shared.config.PageContext, mut v: web.View<()>) {
@@ -22,8 +22,8 @@ impl shared.lib.page.Page for Changelog {
                         kicker: "BLOODLINE / CHANGELOG",
                         title: "A short history,",
                         accent: "a near-future plan.",
-                        lead: "Matrix moved from a personal voice assistant to a self-hosted autonomous agent in a few very busy months. The next entry is a transfusion: the agent itself will be rebuilt in Blood.",
-                        meta: "4 shipped entries · 1 planned · last shipped date 2027-01-01 · Blood rewrite: near future",
+                        lead: "Matrix moved from a personal voice assistant to a self-hosted autonomous agent. Every shipped entry below is pinned to the repository's git history. The next entry is a transfusion: the agent itself will be rebuilt in Blood.",
+                        meta: "4 shipped entries · 1 planned · current version 0.2.1 · Blood rewrite: near future",
                     },
                     mut v,
                 )

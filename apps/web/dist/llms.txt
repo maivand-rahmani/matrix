@@ -1,12 +1,12 @@
 # Matrix
 
-> A self-hosted personal AI agent with a pulse. Site version 0.2.0. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.
+> A self-hosted personal AI agent with a pulse. Site version 0.2.1. Written in Python today; its website is 100% Blood, and the agent itself is planned to be rebuilt in Blood in the near future.
 
 ## Pages
 
 - / — overview, 3D circulation reactor, the near-future Blood transfusion, live WebGL2 hero field, circulating reactor and wasm32 autonomy governor
 - /features/ — complete capability inventory: 14 groups, 126 entries, six honest states
-- /changelog/ — planned Blood transfusion plus shipped site 0.2.0, Matrix 2.0, 1.x and 1.0 releases
+- /changelog/ — planned Blood transfusion plus shipped 0.2.1, 0.2.0, 63c0bdc and 1.0.0 releases pinned to git history
 - /install/ — requirements, installer, manual path, AI-agent prompt, nodes, .env and FAQ
 
 ## Facts
