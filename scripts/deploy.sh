@@ -2,7 +2,19 @@
 # Deploy the Matrix Alice package and webhook to the VPS.
 set -euo pipefail
 
-VPS="${VPS:?укажите VPS=user@host}"
+DEPLOY_LOCAL="${DEPLOY_LOCAL:-0}"
+if [ "$DEPLOY_LOCAL" = "1" ]; then
+  # On the server itself (`matrix update`): the same steps without SSH.
+  if [ "$(id -u)" != "0" ]; then
+    echo "ERROR: local deployment requires root (use sudo)" >&2
+    exit 1
+  fi
+  VPS=local
+  ssh() { shift; if [ "$#" -eq 1 ]; then bash -c "$1"; else "$@"; fi; }
+  scp() { if [ "$1" = "-q" ]; then shift; fi; cp -- "$1" "${2#*:}"; }
+else
+  VPS="${VPS:?укажите VPS=user@host}"
+fi
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 REMOTE_ROOT="/opt/matrix-alice"
@@ -52,7 +64,8 @@ REMOTE_BACKUP
 echo "  ok"
 
 echo "→ upload package + compatibility app.py"
-ssh "$VPS" "mkdir -p $REMOTE_ROOT/src"
+# New code is coming, so `matrix update` must not trust the old commit stamp.
+ssh "$VPS" "mkdir -p $REMOTE_ROOT/src && rm -f $REMOTE_ROOT/.matrix-commit"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$ROOT" -cf - \
   --exclude='*/__pycache__' --exclude='*.pyc' src app.py \
   | ssh "$VPS" 'tar -C /opt/matrix-alice -xf -'

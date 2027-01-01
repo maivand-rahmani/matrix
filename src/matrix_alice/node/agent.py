@@ -569,7 +569,7 @@ class Agent:
 
     def run(self, stop: threading.Event | None = None) -> None:
         if not self.load().get("token"):
-            raise SystemExit("not joined yet: run `node join` first")
+            raise SystemExit("not joined yet: run `matrix node connect`")
         stop = stop or threading.Event()
         wait, status = POLL_SEC, ""
         while not stop.is_set():

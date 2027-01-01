@@ -21,7 +21,7 @@ matrix-alice = "matrix_alice.cli:main"
 package-dir = {"" = "src"}
 
 [tool.setuptools.package-data]
-matrix_alice = ["templates/env.example", "templates/**/*.md", "services/telegram/*.html", "services/miniapp/static/*.html", "services/miniapp/static/**/*.js", "services/miniapp/static/**/*.css", "services/miniapp/static/**/*.woff2"]
+matrix_alice = ["templates/env.example", "templates/update_server.sh", "templates/**/*.md", "services/telegram/*.html", "services/miniapp/static/*.html", "services/miniapp/static/**/*.js", "services/miniapp/static/**/*.css", "services/miniapp/static/**/*.woff2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

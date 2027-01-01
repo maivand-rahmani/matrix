@@ -472,22 +472,24 @@ update() {
 }
 
 cli_update() {
-  local apply=0 json=0 branch remote ref current upstream status
+  local check=0 json=0 branch remote ref current upstream status
   while [ $# -gt 0 ]; do
     case "$1" in
-      --apply) apply=1 ;;
+      --check) check=1 ;;
       --json) json=1 ;;
+      # Updating is the default, and this is the server: every target is here.
+      --apply | --force | --skip-tests | here | self | local | main | server | remote) ;;
       -h | --help)
-        printf '%s\n' 'Usage: matrix update [--apply | --json]'
+        printf '%s\n' 'Usage: matrix update [--check] [--json]'
         return
         ;;
       *) die "неизвестный параметр $1" "unknown option $1" ;;
     esac
     shift
   done
-  if [ "$apply" = 1 ]; then
-    [ "$json" = 0 ] || die "для обновления Compose уберите --json" "omit --json when rebuilding the Compose service"
-    [ -z "$(git -C "$DIR" status --porcelain)" ] ||
+  if [ "$check" = 0 ]; then
+    [ "$json" = 0 ] || die "с --json добавьте --check" "add --check to use --json here"
+    [ -z "$(git -C "$DIR" status --porcelain --untracked-files=no)" ] ||
       die "сначала сохраните локальные изменения" "commit or stash local changes before updating"
     update
     return

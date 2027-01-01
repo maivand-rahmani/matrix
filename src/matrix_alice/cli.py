@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import json
 import os
 import sys
 
-from . import __version__, config_commands, terminal_commands, terminal_help, terminal_views
+from . import (
+    __version__, config_commands, installation, shortcuts, terminal_commands, terminal_help,
+    terminal_views,
+)
 from .config import load_settings
 from .integrations.yandex import DEFAULT_OUT, DEFAULT_QR
 from .terminal_ui import Style, clean, line, problem
@@ -57,6 +61,8 @@ def _run_manage(area: str, words: list) -> int:
             return _store_secret(lambda value: console.secrets.set("github", value))
         reply = console.run(words if area == "help" and words else [area, *words])
         _print_reply(reply.text)
+        if not reply.ok and area != "help":
+            print(f"  try: {terminal_help.program_name()} {area} --help", file=sys.stderr)
         return 0 if reply.ok else 1
     finally:
         db.close()
@@ -101,14 +107,16 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=None, help="bind port (default 8080)")
 
     yandex = sub.add_parser("yandex", help="direct Yandex Station tools")
-    yandex_sub = yandex.add_subparsers(dest="yandex_action", required=True, metavar="<action>")
+    yandex.set_defaults(station=None)
+    yandex_sub = yandex.add_subparsers(dest="yandex_action", metavar="<action>")
+    yandex.set_defaults(yandex_action="devices")
     devices = yandex_sub.add_parser("devices", help="list Yandex devices")
     devices.add_argument("--station", default=None)
     command = yandex_sub.add_parser("command", help="send a text command to Alice")
-    command.add_argument("text")
+    command.add_argument("text", nargs="+")
     command.add_argument("--station", default=None)
     say = yandex_sub.add_parser("say", help="make the station speak text")
-    say.add_argument("text")
+    say.add_argument("text", nargs="+")
     say.add_argument("--station", default=None)
     test_speech = yandex_sub.add_parser(
         "test-speech", help="check whether the station cuts long phrases"
@@ -121,7 +129,9 @@ def build_parser() -> argparse.ArgumentParser:
     login.add_argument("--no-open", action="store_true", help="do not open the QR image")
 
     stats = sub.add_parser("stats", help="print request metrics summary")
-    stats.add_argument("--days", type=int, default=7, help="window in days (default 7)")
+    stats.add_argument("window", nargs="?", type=int, metavar="DAYS",
+                       help="window in days (default 7)")
+    stats.add_argument("--days", type=int, default=7, help=argparse.SUPPRESS)
     stats.add_argument("--json", action="store_true", help="emit a JSON object")
 
     init = sub.add_parser("init", help="create .env and your workspace files")
@@ -143,7 +153,9 @@ def build_parser() -> argparse.ArgumentParser:
         area.add_argument("words", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
 
     node = sub.add_parser("node", help="run a Matrix Node or manage paired devices")
-    node_sub = node.add_subparsers(dest="node_action", required=True, metavar="<action>")
+    node.set_defaults(json=False)
+    node_sub = node.add_subparsers(dest="node_action", metavar="<action>")
+    node.set_defaults(node_action="status")
     connect = node_sub.add_parser("connect", help="guided pairing and foreground start")
     connect.add_argument("--name", default="", help="name for this device (default: host name)")
     connect.add_argument("--join-only", action="store_true", help="pair without starting the worker")
@@ -200,7 +212,11 @@ def _run_doctor() -> int:
     from .setup_commands import MISSING, check_settings
 
     rows = check_settings(load_settings())
-    print("\n".join(terminal_views.doctor(rows, Style())))
+    style = Style()
+    found = installation.env_file()
+    if found:
+        print(style.dim(f"Settings from {found}"))
+    print("\n".join(terminal_views.doctor(rows, style)))
     return 1 if any(state == MISSING for state, _, _ in rows) else 0
 
 
@@ -258,6 +274,10 @@ def _run_node(args) -> int:
                     return 2
                 name = agent.join(args.server, args.code, args.name)
                 print(f"joined as {name}. Now approve it in your main Matrix: /nodes approve {name}")
+            elif args.node_action == "start" and not agent.load().get("server") and _at_a_terminal():
+                from .node.connect import connect
+
+                return connect(agent, name=args.name)
             print("this device offers: " + ", ".join(offered(agent.load().get("allow") or {})))
             print(f"change it with `node allow` / `node deny`, or in {agent.folder / 'config.json'}")
             if args.node_action == "join":
@@ -315,11 +335,11 @@ def _run_yandex(args) -> int:
         print("\n".join(style.table(rows, headers, indent=0)) if rows else "No stations found.")
         return 0
     if args.yandex_action == "command":
-        client.send_command(args.text)
+        client.send_command(" ".join(args.text))
         print("command sent")
         return 0
     if args.yandex_action == "say":
-        count = client.say(args.text)
+        count = client.say(" ".join(args.text))
         print(f"sent {count} phrase(s)")
         return 0
     if args.yandex_action == "test-speech":
@@ -337,11 +357,12 @@ def _run_stats(args) -> int:
     from .integrations.storage import MetricsStore, SqliteDatabase
     from .services.metrics import MetricsService
 
+    days = args.window if args.window is not None else args.days
+    if days < 1:
+        problem("the window must be at least one day",
+                f"{terminal_help.program_name()} stats 7")
+        return 2
     settings = load_settings()
-    try:
-        days = max(1, int(getattr(args, "days", 7) or 7))
-    except (TypeError, ValueError):
-        days = 7
     try:
         db = SqliteDatabase(settings.storage_path)
         try:
@@ -363,8 +384,35 @@ def _run_stats(args) -> int:
 
 
 def main(argv=None) -> int:
+    typed = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
-    words = list(sys.argv[1:] if argv is None else argv)
+    try:
+        return _main(parser, typed)
+    except KeyboardInterrupt:
+        print(file=sys.stderr)
+        return 130
+    except BrokenPipeError:
+        # The reader went away (`matrix logs | head`); nothing is wrong.
+        with contextlib.suppress(OSError):
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
+    except EOFError:
+        problem("nothing was typed, so nothing was changed")
+        return 1
+    except Exception as exc:
+        if os.environ.get("MATRIX_DEBUG") == "1" or _runs_the_server(typed):
+            raise
+        problem(str(exc) or type(exc).__name__, "set MATRIX_DEBUG=1 to see the details")
+        return 1
+
+
+def _runs_the_server(words: list) -> bool:
+    """A server that crashes must keep its traceback for the logs."""
+    return not words or "serve" in words or "start" in words or "run" in words
+
+
+def _main(parser, typed: list) -> int:
+    words = shortcuts.expand(typed, _commands(parser))
     args = parser.parse_args(words)
     if args.command is None and not words and _at_a_terminal():
         parser.print_help()
@@ -374,12 +422,20 @@ def main(argv=None) -> int:
         return routed
 
     previous = {}
-    if args.env_file and args.command != "config":
+    found = None if args.command == "config" else args.env_file or installation.env_file()
+    if found:
         try:
-            values = config_commands.read(args.env_file)
-        except (OSError, ValueError) as exc:
-            problem(str(exc))
+            values = config_commands.read(found)
+        except FileNotFoundError:
+            problem(f"there is no settings file at {found}",
+                    f"{terminal_help.program_name()} init")
             return 1
+        except (OSError, ValueError, ImportError) as exc:
+            # The file found by itself is a convenience; one you named is not.
+            if args.env_file:
+                problem(f"could not read {found}: {getattr(exc, 'strerror', None) or exc}")
+                return 1
+            values = {}
         previous = {
             key: value for key, value in values.items()
             if key not in os.environ and value is not None
@@ -390,6 +446,13 @@ def main(argv=None) -> int:
     finally:
         for key in previous:
             os.environ.pop(key, None)
+
+
+def _commands(parser) -> set:
+    return {
+        name for action in parser._actions
+        if isinstance(action, argparse._SubParsersAction) for name in action.choices
+    }
 
 
 def _at_a_terminal() -> bool:
@@ -407,6 +470,8 @@ def _route_node_command(args, words, parser) -> int | None:
         return None
     if args.command == "node" and args.node_action in LOCAL_NODE_ACTIONS:
         return None
+    if _stays_here(args):
+        return None
     agent = Agent()
     try:
         destination = agent.main_ssh()
@@ -415,6 +480,12 @@ def _route_node_command(args, words, parser) -> int | None:
         if args.command is None:
             parser.print_help()
             return 0
+        if not destination and _at_a_terminal():
+            print("This computer is a node. How do you reach the main Matrix over SSH?",
+                  file=sys.stderr)
+            destination = input("SSH destination (user@host): ").strip()
+            if destination:
+                agent.set_main_ssh(destination)
         if not destination:
             problem("this computer is a node and does not know how to reach the main Matrix",
                     "matrix node main USER@HOST  (or --local for this computer)")
@@ -425,10 +496,21 @@ def _route_node_command(args, words, parser) -> int | None:
             }
             or (args.command == "config" and args.config_action == "set" and not args.stdin)
         )
-        return forward(destination, words, tty=secret)
+        # A conversation needs the terminal at the other end.
+        talk = args.command == "chat" and not args.text and not (args.cancel or args.new)
+        return forward(destination, words, tty=secret or (talk and _at_a_terminal()))
     except (OSError, ValueError, AttributeError) as exc:
         problem(str(exc))
         return 1
+
+
+def _stays_here(args) -> bool:
+    """Commands about this computer, which a node never sends to the main one."""
+    if args.command in ("update", "init", "onboard", "serve"):
+        return True
+    if args.command == "runtime" and args.runtime_action == "start":
+        return True
+    return args.command in MANAGEMENT and any(word in ("-h", "--help") for word in args.words)
 
 
 def _dispatch(args, parser) -> int:

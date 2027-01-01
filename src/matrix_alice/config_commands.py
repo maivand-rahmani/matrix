@@ -19,7 +19,8 @@ def read(path) -> dict:
 
 def register(sub):
     config = sub.add_parser("config", help="manage settings in the dotenv file")
-    actions = config.add_subparsers(dest="config_action", required=True, metavar="<action>")
+    actions = config.add_subparsers(dest="config_action", metavar="<action>")
+    config.set_defaults(config_action="list")
     actions.add_parser("list", help="list configured variable names")
     set_value = actions.add_parser("set", help="set a value without echoing it")
     set_value.add_argument("key")
@@ -32,8 +33,16 @@ def register(sub):
 def run(args) -> int:
     from dotenv import set_key, unset_key
 
-    path = Path(args.env_file or ".env")
-    values = read(path)
+    from .installation import env_file
+
+    # The folder you are in first, then the installation's own settings.
+    path = Path(args.env_file or (".env" if Path(".env").is_file() else env_file() or ".env"))
+    try:
+        values = read(path)
+    except FileNotFoundError as exc:
+        raise ValueError(
+            f"there is no settings file at {path.resolve()}; create one with `matrix init`"
+        ) from exc
     if args.config_action == "list":
         for key in sorted(values):
             print(key)

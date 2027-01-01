@@ -68,10 +68,10 @@ class HelpTests(unittest.TestCase):
         self.assertIn("did you mean doctor?", err)
 
     def test_a_missing_argument_shows_what_the_command_takes(self):
-        code, _, err = run("screen")
+        code, _, err = run("publish")
         self.assertEqual(code, 2)
         self.assertIn("error: missing", err)
-        self.assertIn("today", err)
+        self.assertIn("--subject", err)
 
     def test_bare_command_shows_help_on_a_terminal(self):
         with patch.object(cli, "_at_a_terminal", return_value=True):
