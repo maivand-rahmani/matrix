@@ -5,6 +5,7 @@
 #   ./install.sh --cli            install only the user-local matrix command
 #   ./install.sh update           pull the newest code and restart
 #   ./install.sh uninstall        stop Matrix; your settings and data stay
+#   ./install.sh --node           guided setup and foreground run without Docker
 #   ./install.sh --node --server URL --code CODE [--name N] [--allow-shell]
 #                [--allow-opencode] [--read DIR] [--write DIR] [--foreground] [--main-ssh USER@HOST]
 #                                 second computer: let your main Matrix use it
@@ -382,6 +383,11 @@ To keep it running while logged out: sudo loginctl enable-linger $(id -un)"
 
 install_node() {
   local server="" code="" name="" main_ssh="" foreground=0 allow=() flags=()
+  if [ $# -eq 0 ]; then
+    PYTHON_BIN="$(find_python)"
+    install_cli source
+    PYTHONPATH="$DIR/src" exec "$PYTHON_BIN" -m matrix_alice node connect
+  fi
   while [ $# -gt 0 ]; do
     case "$1" in
       --foreground) foreground=1 ;;
@@ -517,8 +523,8 @@ uninstall() {
 }
 
 usage() {
-  t "Использование: ./install.sh [--cli | update | uninstall | --node [--foreground] --server URL --code CODE ...]" \
-    "Usage: ./install.sh [--cli | update | uninstall | --node [--foreground] --server URL --code CODE ...]"
+  t "Использование: ./install.sh [--cli | update | uninstall | --node [--foreground --server URL --code CODE ...]]" \
+    "Usage: ./install.sh [--cli | update | uninstall | --node [--foreground --server URL --code CODE ...]]"
 }
 
 main() {

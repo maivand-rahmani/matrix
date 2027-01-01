@@ -85,6 +85,13 @@ class TerminalAPITests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("CLI export test", result["files"][0]["text"])
 
+    def test_new_chat_resets_the_headless_agent_session(self):
+        user = self.app.terminal.owner()
+        session = self.app.brain._session(user)
+        session.history.append({"role": "user", "content": "previous conversation"})
+        self.assertEqual(self.call("chat.new"), (200, {"ok": True, "say": "new conversation"}))
+        self.assertEqual(session.history, [])
+
     def test_node_pair_and_list(self):
         self.assertEqual(self.call("nodes.list"), (200, {"ok": True, "nodes": []}))
         status, result = self.call("nodes.pair")

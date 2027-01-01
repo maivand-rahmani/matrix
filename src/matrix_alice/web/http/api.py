@@ -164,11 +164,14 @@ def _cli(application, path, headers, ip, read) -> tuple[int, dict]:
         return 200, {"ok": True, "status": "running", "version": __version__}
     if path == CLI_STOP_PATH and verb == "runtime.stop":
         return 200, {"ok": True, "status": "stopping"}
-    if verb == "chat.cancel":
+    if verb in ("chat.cancel", "chat.new"):
         brain = getattr(application, "brain", None)
         if brain is None:
             return 503, {"error": "the agent is off"}
-        return 200, {"ok": True, "cancelled": brain.cancel(terminal.owner())}
+        if verb == "chat.cancel":
+            return 200, {"ok": True, "cancelled": brain.cancel(terminal.owner())}
+        brain.reset(terminal.owner())
+        return 200, {"ok": True, "say": "new conversation"}
     if verb == "chat":
         args = data.get("args")
         if not isinstance(args, dict):

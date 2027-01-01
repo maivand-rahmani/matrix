@@ -28,7 +28,7 @@ python3 app.py                                               # compatibility lau
 PYTHONPATH=src python3 -m matrix_alice --help
 PYTHONPATH=src python3 -m matrix_alice stats --days 7
 PYTHONPATH=src python3 -m matrix_alice help                  # goals, models, nodes, ext, …
-PYTHONPATH=src python3 -m matrix_alice node start|run        # secondary computer
+PYTHONPATH=src python3 -m matrix_alice node connect          # guided setup on a secondary computer
 PYTHONPATH=src python3 -m matrix_alice yandex devices|command|say
 PYTHONPATH=src python3 -m matrix_alice login --out <path> --qr <path>
 ```
@@ -66,6 +66,13 @@ The product version is `0.2.2` (not `2.0`). Versions are kept in sync in
 
 Commit the two version files yourself in the same change; never edit only one
 of them by hand.
+
+## CLI-first workflow
+
+- Use `matrix` as the normal entry point for inspecting and operating Matrix. Start with `matrix --help` and the relevant command help. Run `matrix help` for management commands such as `models` and `providers`. Use `--json` when the command supports it and output will be consumed by an agent or script. See [the CLI guide](docs/cli.md) for examples and the coverage map.
+- On a paired node, run owner commands against the primary instance through the configured SSH destination. Use local `node` commands for enrollment, worker status and device permissions. Keep worker enrollment and owner authentication separate.
+- For a new operation, implement the use case in the existing application service, expose it in the CLI in the same change, and verify it through the public CLI entry point before adding a Mini App button, Telegram command, or other adapter. Include usage in command help and update the CLI guide. Preserve the service's authorization, confirmations, audit behavior, and error handling across surfaces.
+- Telegram and the terminal call the same application service in-process or via their existing transport. Keep argument parsing and response formatting in each adapter. For older Telegram handlers, extract reusable behavior into a service as you touch the workflow. Do not have the Telegram bot spawn the terminal or make a second copy of the use case.
 
 ## Notes and gotchas
 

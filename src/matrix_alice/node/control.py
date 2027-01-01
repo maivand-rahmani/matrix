@@ -7,7 +7,7 @@ import shlex
 import subprocess
 import sys
 
-LOCAL_NODE_ACTIONS = {"start", "join", "run", "allow", "deny", "status", "main"}
+LOCAL_NODE_ACTIONS = {"connect", "start", "join", "run", "allow", "deny", "status", "main"}
 _DESTINATION = re.compile(r"(?:[A-Za-z0-9_.-]+@)?[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 

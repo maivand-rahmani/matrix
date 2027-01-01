@@ -56,3 +56,54 @@ class NodeCLITests(unittest.TestCase):
             self.assertIn(shlex.join(words), invocation[4])
             with self.assertRaises(ValueError):
                 forward("-ProxyCommand=bad", words)
+
+
+class NodeConnectTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        environment = patch.dict(os.environ, {
+            "MATRIX_NODE_DIR": directory.name, "MATRIX_CLI_LOCAL": "",
+            "MATRIX_LANG": "en", "MATRIX_NONINTERACTIVE": "",
+        })
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_invitation_with_ssh_can_be_pasted_once_and_requires_ssh_consent(self):
+        from matrix_alice.node.connect import invitation
+
+        code = invitation("https://matrix.example.test", "ABCDEFG234", "owner@main")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch("sys.stdin.isatty", return_value=True), \
+                patch("builtins.input", side_effect=[code, "yes"]) as read, \
+                patch.object(Agent, "_send", return_value={"token": "test-token"}) as send:
+            self.assertEqual(main(["node", "connect", "--name", "laptop", "--join-only"]), 0)
+        self.assertIn("matrix node pair", output.getvalue())
+        self.assertIn("matrix node approve laptop", output.getvalue())
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(send.call_args.args[0], "https://matrix.example.test")
+        self.assertEqual(send.call_args.args[3]["code"], "ABCDEFG234")
+        self.assertEqual(Agent().main_ssh(), "owner@main")
+
+    def test_bare_code_asks_for_an_address_and_registered_device_starts_without_prompting(self):
+        with contextlib.redirect_stdout(io.StringIO()), patch("sys.stdin.isatty", return_value=True), \
+                patch("builtins.input", side_effect=["ABCDEFG234", "https://matrix.example.test"]) as read, \
+                patch.object(Agent, "_send", return_value={"token": "test-token"}):
+            self.assertEqual(main(["node", "connect", "--join-only"]), 0)
+            self.assertIn("address", read.call_args.args[0])
+        with contextlib.redirect_stdout(io.StringIO()), patch("builtins.input") as read, \
+                patch.object(Agent, "run") as worker:
+            self.assertEqual(main(["node", "connect"]), 0)
+            read.assert_not_called()
+            worker.assert_called_once_with()
+
+    def test_pair_prints_a_copyable_invitation(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch(
+            "matrix_alice.terminal_commands.load_settings"
+        ) as settings, patch(
+            "matrix_alice.terminal_commands.request", return_value=(200, {"code": "ABCDEFG234"})
+        ):
+            settings.return_value.cli_token = "test-owner-token"
+            self.assertEqual(main(["node", "pair", "--invite", "https://matrix.example.test"]), 0)
+        self.assertEqual(output.getvalue().strip(), "https://matrix.example.test#matrix-node=ABCDEFG234")

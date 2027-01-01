@@ -16,13 +16,20 @@ For an existing Docker checkout, run `./install.sh --cli` to install the launche
 
 ## Run only a node
 
-On a secondary Linux or macOS machine, use a checkout with Python 3.10+ and run:
+Install Matrix and run `matrix node connect` on the secondary computer. From a Linux or macOS checkout with Python 3.10+, `./install.sh --node` installs the launcher and opens the same wizard.
+
+The wizard explains how to get a one-time code. On the main Matrix, run one of these:
 
 ```bash
-./install.sh --node --foreground --server https://YOUR-MATRIX-SERVER --code PAIRING_CODE
+matrix node pair
+matrix node pair --invite https://YOUR-MATRIX-SERVER
 ```
 
-Get the pairing code with `matrix node pair` on the main server and approve the device there with `matrix node approve NAME`. The secondary computer runs the Python node directly and needs no Docker. Press `Ctrl+C` to stop it. To start the paired node again, use `matrix node run`. For automatic startup, run the node installer without `--foreground`.
+Paste the invitation into the wizard to supply both the address and the code. If you enter the code by itself, the wizard asks for the server address. The address must be reachable from the node. Approve the resulting device on the main server with the `matrix node approve NAME` command the wizard prints.
+
+The secondary computer runs the Python worker directly without Docker. Press `Ctrl+C` to stop it. Run `matrix node connect` again to start a paired node. Use `matrix node connect --join-only` to enroll without starting the worker.
+
+For unattended pairing, use `matrix node join --server URL --code CODE`. To install a background service on Linux or macOS, use `./install.sh --node --server URL --code CODE`.
 
 ### Use the main Matrix from a node
 
@@ -35,7 +42,7 @@ matrix screen today --json
 matrix node list --json
 ```
 
-You can save the same SSH destination during setup with `--main-ssh owner@matrix-main`. Use a host or alias from your SSH configuration. The main machine needs a working `matrix` command for that account. For a native main server, pass its environment file as needed, for example `matrix --env-file /path/on/main/.env runtime status`.
+To offer the SSH destination during guided setup, create the invitation with `matrix node pair --invite URL --ssh owner@matrix-main`. The wizard asks before saving it. The unattended installer also accepts `--main-ssh owner@matrix-main`. Use a host or alias from your SSH configuration. The main machine needs a working `matrix` command for that account. For a native main server, pass its environment file as needed, for example `matrix --env-file /path/on/main/.env runtime status`.
 
 The pairing code registers a worker. SSH authorizes operator commands separately. Worker lifecycle commands such as `node run`, `node status`, and `node allow` work on the local device. Other commands run on the main machine once SSH is configured. Use `matrix --local COMMAND` when you specifically want to run a command on this device.
 
@@ -75,10 +82,10 @@ The live commands connect directly to `127.0.0.1` on the server port. Use `--por
 | --- | --- |
 | Install and configure | `onboard`, `init`, `config list/set/unset`, `doctor`, `--version` |
 | Start, inspect, and stop | `runtime start/status/stop`, `status`, `screen system`, `logs`, `stats`, `history` |
-| Agent conversation | `chat TEXT` or `chat -` for stdin. Send a separate message if Matrix asks for confirmation. Use `chat --cancel` to cancel the current agent turn. |
+| Agent conversation | `chat TEXT` or `chat -` for stdin. Send a separate message if Matrix asks for confirmation. Use `chat --cancel` to cancel the current agent turn or `chat --new` to start a fresh conversation. |
 | OpenCode jobs and sessions | `control run options/prepare/browse/confirm/get/retry/cancel`, `control job show/retry/drop`, `control sessions stop`, `screen work` |
 | Goals and planned steps | `goals`, `control goal`, `control step`, `autonomy`, `limits`, `executor` |
-| Nodes | `node join/start/run/status` on the device. `node list/pair/approve/grant/revoke/jobs/cancel/remove` on the main server. `node allow/deny` manages the device's own permissions. `nodes` remains available for the management-console commands. |
+| Nodes | `node connect/join/start/run/status` on the device. `node list/pair/approve/grant/revoke/jobs/cancel/remove` on the main server. `node allow/deny` manages the device's own permissions. `nodes` remains available for the management-console commands. |
 | Models, providers and usage | `models`, `providers`, `usage`, `control agents`, `control matrix`, `screen agents` |
 | Personal tasks, notes, calendar, reminders | `control task`, `control note`, `control calendar`, `control reminder`, `screen today`, `screen plan` |
 | Memory, preferences and notifications | `memory`, `control memory/pref/notify/settings`, `screen memory`, `screen settings` |
@@ -105,3 +112,15 @@ Preparing a job returns a preview. Review it and pass its token to `control run 
 For file-based logs, use `runtime start --log-file PATH` and `logs --file PATH --follow`. Service and container logs remain with the supervisor. After an update, restart a native foreground service with `runtime stop` followed by `runtime start`. For a managed installation, use its existing restart or rebuild procedure.
 
 The terminal shares application operations with the Mini App. Telegram and Yandex sign-in, provider credentials, external task execution, and outbound delivery still depend on their respective integrations.
+
+## For agents and maintainers
+
+Operate a running Matrix through the CLI. Start with `matrix --help`, or run `matrix help` for management commands such as `models` and `providers`. Pass `--json` when available and check the exit code. Use `matrix runtime status --json` and `matrix screen system --json` for system state, `matrix models roles` for effective model assignments, `matrix providers` for provider readiness, and `matrix models list PROVIDER` for the provider catalog. Use the commands in the table for changes and honor any confirmation the application returns. A paired node routes owner commands through its configured main SSH destination.
+
+When adding a capability, put the behavior in the application service, expose the CLI command and test it through the normal entry point. Then have Telegram, the Mini App, and other surfaces call that same use case. Keep transport-specific inputs and output formatting in their adapters. Existing shared boundaries include the management console in `services/control/console.py` and the owner operations in `services/miniapp/operations.py`. Gradually extract service logic from older Telegram handlers when changing those workflows. The bot does not need to launch a shell or parse terminal output.
+
+### Coverage and integration boundaries
+
+The command table covers runtime controls, models and providers, agent jobs, goals, node management, extensions, memory, and personal workflows. All action names referenced literally by the current Mini App JavaScript are represented in the CLI operation catalog. That check covers available entry points. It does not prove that every Telegram-specific flow works headlessly.
+
+Telegram message delivery, attachments, bot menus and callbacks, and Telegram identity linking still depend on Telegram. Yandex QR sign-in and third-party provider authentication still depend on their providers. The bundled Compose launcher controls a running Matrix instance. Installation and supervisor settings are managed through the installer or host service manager. Some legacy text workflows still reuse Telegram handlers through `matrix command`.

@@ -124,6 +124,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     node = sub.add_parser("node", help="run a Matrix Node or manage paired devices")
     node_sub = node.add_subparsers(dest="node_action", required=True)
+    connect = node_sub.add_parser("connect", help="guided pairing and foreground start")
+    connect.add_argument("--name", default="", help="name for this device (default: host name)")
+    connect.add_argument("--join-only", action="store_true", help="pair without starting the worker")
     start = node_sub.add_parser(
         "start", help="secondary mode: pair with your main Matrix and wait for its jobs"
     )
@@ -186,6 +189,14 @@ def _run_node(args) -> int:
 
     agent = Agent()
     try:
+        if args.node_action == "connect":
+            from .node.connect import connect
+
+            try:
+                return connect(agent, join_only=args.join_only, name=args.name)
+            except EOFError:
+                print("\nConnection cancelled.", file=sys.stderr)
+                return 1
         if args.node_action == "main":
             if args.clear or args.destination:
                 agent.set_main_ssh(args.destination or "")

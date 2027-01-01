@@ -54,7 +54,7 @@ For the native terminal workflow, see the [Matrix CLI guide](docs/cli.md).
 app.py                       # тонкий launcher для `python3 app.py` (совместимость)
 src/matrix_alice/
   __main__.py                # `python3 -m matrix_alice`
-  cli.py                     # CLI: serve / stats / yandex devices|command|say / login
+  cli.py                     # CLI: setup, runtime, models, nodes, and owner operations
   config.py                  # Settings: env, пути секретов, лимиты, тайминги
   observability.py           # лог и чтение секретов
   bootstrap.py               # composition root: собирает все зависимости

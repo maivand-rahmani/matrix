@@ -57,7 +57,9 @@ def register(sub):
     chat = sub.add_parser("chat", help="send a message to the running Matrix agent")
     _options(chat)
     chat.add_argument("text", nargs="?", help="message text, or - to read from stdin")
-    chat.add_argument("--cancel", action="store_true", help="cancel the current agent turn")
+    chat_action = chat.add_mutually_exclusive_group()
+    chat_action.add_argument("--cancel", action="store_true", help="cancel the current agent turn")
+    chat_action.add_argument("--new", action="store_true", help="start a fresh conversation")
     chat.set_defaults(terminal_handler=_chat)
 
     publish = sub.add_parser("publish", help="publish an event to the running agent")
@@ -116,12 +118,12 @@ def _screen(args):
 
 
 def _chat(args):
-    if args.cancel:
+    if args.cancel or args.new:
         if args.text is not None:
-            raise ValueError("use either --cancel or message text")
-        return _call(args, "chat.cancel", {})
+            raise ValueError("use message text, --cancel, or --new")
+        return _call(args, "chat.cancel" if args.cancel else "chat.new", {})
     if args.text is None:
-        raise ValueError("enter a message, - for stdin, or --cancel")
+        raise ValueError("enter a message, - for stdin, --cancel, or --new")
     return _call(args, "chat", {"text": sys.stdin.read() if args.text == "-" else args.text})
 
 
@@ -191,6 +193,14 @@ def _call(args, verb, payload):
     except (OSError, http.client.HTTPException):
         status, result = 503, {"error": "could not reach the local Matrix server"}
     ok = 200 <= status < 300
+    invite_server = getattr(args, "invite", None)
+    if ok and verb == "nodes.pair" and invite_server:
+        from .node.connect import invitation
+
+        result["invitation"] = invitation(invite_server, result["code"], args.ssh or "")
+        if not args.json:
+            print(result["invitation"])
+            return 0
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif not ok:
@@ -230,12 +240,23 @@ def register_node(sub):
     }.items():
         command = sub.add_parser(action, help=f"{action} on the main Matrix server")
         _options(command)
+        if action == "pair":
+            command.add_argument("--invite", metavar="SERVER_URL", help="print a copyable node invitation")
+            command.add_argument("--ssh", metavar="USER@HOST", help="offer an optional SSH destination in the invitation")
         for field in fields:
             command.add_argument(field)
         command.set_defaults(terminal_handler=_node_control, node_fields=fields)
 
 
 def _node_control(args):
+    if args.node_action == "pair":
+        from .node.connect import server_address, validate_destination
+
+        if args.ssh and not args.invite:
+            raise ValueError("--ssh requires --invite SERVER_URL")
+        if args.invite:
+            server_address(args.invite)
+        validate_destination(args.ssh or "")
     action = {"grant": "allow", "revoke": "deny"}.get(args.node_action, args.node_action)
     return _call(args, f"nodes.{action}", {
         field: getattr(args, field) for field in args.node_fields
