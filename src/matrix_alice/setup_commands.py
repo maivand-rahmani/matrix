@@ -55,8 +55,8 @@ def _status(url: str, headers: dict) -> str:
             "GET", url, headers=headers, timeout=8
         )
     except Exception as exc:
-        return f"не отвечает ({type(exc).__name__})"
-    return "" if response.status == 200 else f"ответ {response.status}"
+        return f"not answering ({type(exc).__name__})"
+    return "" if response.status == 200 else f"answered {response.status}"
 
 
 def check_settings(settings: Settings, probe=_status) -> list[tuple[str, str, str]]:
@@ -74,7 +74,7 @@ def check_settings(settings: Settings, probe=_status) -> list[tuple[str, str, st
     row(
         bool(go_key),
         "OpenCode Go key",
-        "set OPENCODE_GO_API_KEY, or use another provider (`matrix-alice providers`)",
+        "set OPENCODE_GO_API_KEY, or use another provider (`matrix providers`)",
         OFF if others else MISSING,
     )
     if go_key:
@@ -131,7 +131,7 @@ def check_settings(settings: Settings, probe=_status) -> list[tuple[str, str, st
         try:
             source.check()
         except Exception as exc:
-            row(False, part, f"не отвечает ({type(exc).__name__})")
+            row(False, part, f"not answering ({type(exc).__name__})")
         else:
             row(True, part, "")
 

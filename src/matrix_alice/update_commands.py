@@ -7,6 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .terminal_ui import Style
+from .terminal_views import update as update_view
+
 REPOSITORY = "https://github.com/maivand-rahmani/matrix.git"
 
 
@@ -90,5 +93,8 @@ def run(args) -> int:
         )
     except subprocess.TimeoutExpired as exc:
         raise ValueError("the update check or install timed out") from exc
-    print(json.dumps(result, indent=None if args.json else 2))
+    if args.json:
+        print(json.dumps(result))
+    else:
+        print("\n".join(update_view(result, Style())))
     return 0

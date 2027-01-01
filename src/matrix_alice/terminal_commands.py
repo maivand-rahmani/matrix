@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import http.client
 import json
 import os
@@ -15,6 +16,9 @@ from .config import load_settings
 from .integrations.http.terminal import request
 from .services.control.catalog import OPERATIONS, TEXT_COMMANDS
 from .services.miniapp.screens import SCREENS
+from .terminal_help import FIELDS, field_help, program_name
+from .terminal_ui import Style, clean, problem
+from .terminal_views import refusal, render
 
 
 def _options(parser, *, inherited=False):
@@ -30,12 +34,17 @@ def register(sub):
     control = sub.add_parser("control", help="run a live Matrix owner operation")
     _options(control)
     control.set_defaults(terminal_handler=_control)
-    areas = control.add_subparsers(dest="area", required=True)
+    areas = control.add_subparsers(dest="area", required=True, metavar="<area>")
     for area, actions in OPERATIONS.items():
-        category = areas.add_parser(area)
-        commands = category.add_subparsers(dest="action", required=True)
+        category = areas.add_parser(area, help=", ".join(actions))
+        commands = category.add_subparsers(dest="action", required=True, metavar="<action>")
         for action in actions:
-            command = commands.add_parser(action)
+            verb = f"{area}.{action}"
+            fields = FIELDS.get(verb, "")
+            command = commands.add_parser(
+                action, help=fields or "no fields",
+                epilog=field_help(program_name(), verb),
+            )
             _options(command, inherited=True)
             command.add_argument("fields", metavar="KEY=VALUE", nargs="*")
             command.add_argument(
@@ -45,13 +54,15 @@ def register(sub):
 
     classic = sub.add_parser("command", help="run an existing Matrix text command")
     _options(classic)
-    classic.add_argument("name", choices=TEXT_COMMANDS)
-    classic.add_argument("words", nargs=argparse.REMAINDER)
+    classic.add_argument(
+        "name", metavar="NAME", choices=TEXT_COMMANDS, help=", ".join(TEXT_COMMANDS)
+    )
+    classic.add_argument("words", nargs=argparse.REMAINDER, help="the rest of the command")
     classic.set_defaults(terminal_handler=_classic)
 
     screen = sub.add_parser("screen", help="read a Matrix dashboard from the terminal")
     _options(screen)
-    screen.add_argument("name", choices=SCREENS)
+    screen.add_argument("name", metavar="SCREEN", choices=SCREENS, help=", ".join(SCREENS))
     screen.set_defaults(terminal_handler=_screen)
 
     chat = sub.add_parser("chat", help="send a message to the running Matrix agent")
@@ -64,29 +75,33 @@ def register(sub):
 
     publish = sub.add_parser("publish", help="publish an event to the running agent")
     _options(publish)
-    publish.add_argument("type")
-    publish.add_argument("--subject", default="")
+    publish.add_argument("type", help="event type, such as build.failed")
+    publish.add_argument("--subject", default="", help="what the event is about")
     publish.add_argument("--key", default="", help="idempotency key")
     publish.add_argument("--payload", default="{}", help="JSON object, or - for stdin")
     publish.set_defaults(terminal_handler=_publish)
 
     logs = sub.add_parser("logs", help="tail local Matrix application logs")
     logs.add_argument("--file", help="override MATRIX_LOG_PATH")
-    logs.add_argument("--lines", type=int, default=40)
-    logs.add_argument("--follow", action="store_true")
+    logs.add_argument("--lines", type=int, default=40, help="lines to show (default 40)")
+    logs.add_argument("--follow", action="store_true", help="keep printing new lines")
     logs.set_defaults(terminal_handler=_logs)
 
     runtime = sub.add_parser("runtime", help="start, inspect, or stop the local server")
-    actions = runtime.add_subparsers(dest="runtime_action", required=True)
+    actions = runtime.add_subparsers(dest="runtime_action", required=True, metavar="<action>")
     start = actions.add_parser("start", help="run the server in the foreground")
     start.add_argument("--port", type=int, help="override the server's PORT")
     start.add_argument("--host", help="override the bind address")
     start.add_argument("--log-file", help="append application logs to this file")
     start.set_defaults(terminal_handler=_start)
     for action in ("status", "stop"):
-        command = actions.add_parser(action)
+        command = actions.add_parser(action, help=f"{action} the running server")
         _options(command)
         command.set_defaults(terminal_handler=_runtime_call)
+
+
+class _NoToken(ValueError):
+    """The owner token is not configured on this side."""
 
 
 def _json_object(raw: str) -> dict:
@@ -138,10 +153,25 @@ def _runtime_call(args):
     return _call(args, f"runtime.{args.runtime_action}", {})
 
 
+def serve(settings) -> int:
+    """Run the server; say plainly when its address cannot be used."""
+    from .bootstrap import run_server
+
+    try:
+        run_server(settings)
+    except OSError as exc:
+        if exc.errno not in (errno.EADDRINUSE, errno.EADDRNOTAVAIL):
+            raise
+        problem(
+            f"cannot listen on {settings.host}:{settings.port}: {exc.strerror}",
+            f"is it already running? {program_name()} runtime status, or pass --port",
+        )
+        return 1
+    return 0
+
+
 def _start(args):
     from contextlib import redirect_stdout
-
-    from .bootstrap import run_server
 
     settings = load_settings()
     overrides = {
@@ -154,12 +184,10 @@ def _start(args):
             fd = os.open(args.log_file, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8", buffering=1) as output:
                 with redirect_stdout(output):
-                    run_server(settings)
-        else:
-            run_server(settings)
+                    return serve(settings)
+        return serve(settings)
     except KeyboardInterrupt:
         return 130
-    return 0
 
 
 def _logs(args):
@@ -182,16 +210,26 @@ def _logs(args):
     return 0
 
 
+def _missing_token(prog: str) -> str:
+    return f"set the same value as the server, or pass: {prog} --env-file .env ..."
+
+
 def _call(args, verb, payload):
+    prog = program_name()
     try:
         settings = load_settings()
         port = args.port if args.port is not None else settings.port
         token = settings.cli_token
         if not token:
-            raise ValueError("set MATRIX_CLI_TOKEN to the token configured on the local server")
+            raise _NoToken("set MATRIX_CLI_TOKEN to the token configured on the local server")
         status, result = request(port, token, verb, payload)
     except (OSError, http.client.HTTPException):
         status, result = 503, {"error": "could not reach the local Matrix server"}
+        hint = f"is it running? {prog} runtime start, or pass --port"
+    else:
+        hint = ""
+        if status == 401:
+            hint = "MATRIX_CLI_TOKEN here must match the token on the server"
     ok = 200 <= status < 300
     invite_server = getattr(args, "invite", None)
     if ok and verb == "nodes.pair" and invite_server:
@@ -204,20 +242,19 @@ def _call(args, verb, payload):
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif not ok:
-        print(result.get("text") or result.get("error") or result.get("say"), file=sys.stderr)
+        message, advice = refusal(result)
+        problem(message, hint or advice)
     elif verb == "command":
         if result.get("text"):
-            print(result["text"])
+            print(clean(result["text"]))
         for file in result.get("files", []):
-            print(file["text"], end="")
+            print(clean(file["text"]), end="")
     elif verb == "chat":
-        print(result["text"])
+        print(clean(result["text"]))
         if result.get("needs_confirmation"):
             print("Confirmation required. Respond with another chat message.", file=sys.stderr)
-    elif set(result) <= {"ok", "say"}:
-        print(result.get("say", "ok"))
     else:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        print("\n".join(render(verb, payload, result, Style())).strip("\n"))
     return 0 if ok else 1
 
 
@@ -228,8 +265,21 @@ def run(args) -> int:
         if getattr(args, "json", False):
             print(json.dumps({"error": str(exc)}, ensure_ascii=False))
         else:
-            print(f"error: {exc}", file=sys.stderr)
+            hint = _missing_token(program_name()) if isinstance(exc, _NoToken) else ""
+            problem(str(exc), hint)
         return 1
+
+
+_NODE_HELP = {
+    "list": "devices registered on the main Matrix",
+    "pair": "make a one-time pairing code",
+    "approve": "let a joined device work",
+    "remove": "forget a device",
+    "jobs": "recent jobs sent to devices",
+    "cancel": "cancel a job",
+    "grant": "allow a device one capability",
+    "revoke": "take a capability away",
+}
 
 
 def register_node(sub):
@@ -238,7 +288,7 @@ def register_node(sub):
         "jobs": (), "cancel": ("id",), "grant": ("name", "capability"),
         "revoke": ("name", "capability"),
     }.items():
-        command = sub.add_parser(action, help=f"{action} on the main Matrix server")
+        command = sub.add_parser(action, help=_NODE_HELP[action])
         _options(command)
         if action == "pair":
             command.add_argument("--invite", metavar="SERVER_URL", help="print a copyable node invitation")

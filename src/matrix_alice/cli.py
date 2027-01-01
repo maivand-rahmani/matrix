@@ -8,9 +8,10 @@ import json
 import os
 import sys
 
-from . import __version__, config_commands, terminal_commands
+from . import __version__, config_commands, terminal_commands, terminal_help, terminal_views
 from .config import load_settings
 from .integrations.yandex import DEFAULT_OUT, DEFAULT_QR
+from .terminal_ui import Style, clean, line, problem
 
 
 # The same actions as the Telegram commands; "help" lists them all.
@@ -33,6 +34,9 @@ MANAGEMENT = {
 
 
 def _run_manage(area: str, words: list) -> int:
+    if any(word in ("-h", "--help") for word in words):
+        print(terminal_help.area_help(terminal_help.program_name(), area))
+        return 0
     from .control_setup import open_console
 
     console, db = open_console(load_settings())
@@ -41,7 +45,8 @@ def _run_manage(area: str, words: list) -> int:
         if area == "providers" and words[:1] == ["key"] and len(words) == 2:
             provider = console.hub.providers().get(words[1])
             if provider is None or not provider.secret:
-                print("no such provider, or it needs no key")
+                problem("no such provider, or it needs no key",
+                        f"{terminal_help.program_name()} providers list")
                 return 1
             return _store_secret(lambda value: console.secrets.set(provider.secret, value))
         if area == "ext" and words[:1] == ["secret"] and len(words) == 3:
@@ -51,10 +56,22 @@ def _run_manage(area: str, words: list) -> int:
         if area == "events" and words[:1] == ["token"]:
             return _store_secret(lambda value: console.secrets.set("github", value))
         reply = console.run(words if area == "help" and words else [area, *words])
-        print(reply.text)
+        _print_reply(reply.text)
         return 0 if reply.ok else 1
     finally:
         db.close()
+
+
+def _print_reply(text: str) -> None:
+    """A console answer; on a terminal its marks and headings stand out."""
+    style = Style()
+    for row in clean(text).split("\n"):
+        head, rest = row[:1], row[1:]
+        if head in ("✓", "✗"):
+            row = style.paint(head, "green" if head == "✓" else "red") + rest
+        elif row.endswith(":") and not row.startswith(" "):
+            row = style.bold(row)
+        print(row)
 
 
 def _store_secret(save) -> int:
@@ -65,28 +82,26 @@ def _store_secret(save) -> int:
     try:
         save(value)
     except ValueError as exc:
-        print(f"not saved: {exc}")
+        print(f"not saved: {clean(str(exc))}")
         return 1
     print("saved")
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="matrix-alice",
-        description="Matrix Alice: Yandex Station voice assistant backed by OpenCode.",
-    )
+    prog = terminal_help.program_name()
+    parser = terminal_help.RootParser(prog=prog)
     parser.add_argument("--env-file", help="load settings from this dotenv file before running")
     parser.add_argument("--local", action="store_true", help="run locally even on a paired node")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    sub = parser.add_subparsers(dest="command")
+    sub = parser.add_subparsers(dest="command", parser_class=terminal_help.Parser)
 
-    serve = sub.add_parser("serve", help="run the webhook server (default)")
+    serve = sub.add_parser("serve", help="run the webhook server")
     serve.add_argument("--host", default=None, help="bind host (default 127.0.0.1)")
     serve.add_argument("--port", type=int, default=None, help="bind port (default 8080)")
 
     yandex = sub.add_parser("yandex", help="direct Yandex Station tools")
-    yandex_sub = yandex.add_subparsers(dest="yandex_action", required=True)
+    yandex_sub = yandex.add_subparsers(dest="yandex_action", required=True, metavar="<action>")
     devices = yandex_sub.add_parser("devices", help="list Yandex devices")
     devices.add_argument("--station", default=None)
     command = yandex_sub.add_parser("command", help="send a text command to Alice")
@@ -107,6 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     stats = sub.add_parser("stats", help="print request metrics summary")
     stats.add_argument("--days", type=int, default=7, help="window in days (default 7)")
+    stats.add_argument("--json", action="store_true", help="emit a JSON object")
 
     init = sub.add_parser("init", help="create .env and your workspace files")
     init.add_argument("folder", nargs="?", default=".")
@@ -119,11 +135,15 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("doctor", help="check the settings and what is reachable")
 
     for name, about in MANAGEMENT.items():
-        area = sub.add_parser(name, help=about, add_help=False)
-        area.add_argument("words", nargs=argparse.REMAINDER)
+        area = sub.add_parser(
+            name, help=about, usage=f"{prog} {name} [words ...]",
+            description=about[:1].upper() + about[1:] + ".",
+            epilog=terminal_help.area_help(prog, name),
+        )
+        area.add_argument("words", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
 
     node = sub.add_parser("node", help="run a Matrix Node or manage paired devices")
-    node_sub = node.add_subparsers(dest="node_action", required=True)
+    node_sub = node.add_subparsers(dest="node_action", required=True, metavar="<action>")
     connect = node_sub.add_parser("connect", help="guided pairing and foreground start")
     connect.add_argument("--name", default="", help="name for this device (default: host name)")
     connect.add_argument("--join-only", action="store_true", help="pair without starting the worker")
@@ -168,10 +188,11 @@ def _run_init(args) -> int:
 
     created = init_project(args.folder, native=args.native)
     print("\n".join(f"created {path}" for path in created) or "nothing to create")
+    prog = terminal_help.program_name()
     if args.native:
-        print("Set a model provider, then run `matrix-alice --env-file PATH runtime start`.")
+        print(f"Next: set a model provider, then run `{prog} --env-file PATH runtime start`.")
     else:
-        print("Now fill in .env and data/workspace/*.md, then run `doctor`.")
+        print(f"Next: fill in .env and data/workspace/*.md, then run `{prog} doctor`.")
     return 0
 
 
@@ -179,8 +200,7 @@ def _run_doctor() -> int:
     from .setup_commands import MISSING, check_settings
 
     rows = check_settings(load_settings())
-    for state, part, hint in rows:
-        print(f"{state:8} {part}" + (f": {hint}" if hint else ""))
+    print("\n".join(terminal_views.doctor(rows, Style())))
     return 1 if any(state == MISSING for state, _, _ in rows) else 0
 
 
@@ -200,7 +220,7 @@ def _run_node(args) -> int:
         if args.node_action == "main":
             if args.clear or args.destination:
                 agent.set_main_ssh(args.destination or "")
-            print(agent.main_ssh() or "Main SSH destination is not configured.")
+            print(line(agent.main_ssh()) or "Main SSH destination is not configured.")
             return 0
         if args.node_action in ("allow", "deny"):
             found = agent.allow(args.what, args.value, on=args.node_action == "allow")
@@ -213,9 +233,16 @@ def _run_node(args) -> int:
                 print(json.dumps({"server": config.get("server"), "name": config.get("name"),
                                   "capabilities": capabilities}, ensure_ascii=False))
             else:
-                print(f"server: {config.get('server') or 'not joined'}")
-                print(f"name: {config.get('name') or '-'}")
-                print("this device offers: " + ", ".join(capabilities))
+                style = Style()
+                print("\n".join(style.table([
+                    ("server", config.get("server") or ("not joined", "yellow")),
+                    ("name", config.get("name") or "-"),
+                    ("this device offers", ", ".join(capabilities) or "nothing"),
+                ], indent=0)))
+                if not config.get("server"):
+                    print(style.dim(
+                        f"To join your main Matrix: {terminal_help.program_name()} node connect"
+                    ))
             return 0
         if args.node_action in ("start", "join"):
             for what, value in (
@@ -227,7 +254,7 @@ def _run_node(args) -> int:
                 agent.allow(what, value)
             if args.server or args.code:
                 if not (args.server and args.code):
-                    print("give both --server and --code")
+                    problem("give both --server and --code")
                     return 2
                 name = agent.join(args.server, args.code, args.name)
                 print(f"joined as {name}. Now approve it in your main Matrix: /nodes approve {name}")
@@ -239,7 +266,7 @@ def _run_node(args) -> int:
     except KeyboardInterrupt:
         pass
     except (ValueError, RuntimeError, OSError) as exc:
-        print(f"error: {exc}")
+        problem(str(exc))
         return 1
     return 0
 
@@ -269,21 +296,23 @@ SPEECH_TEST = (
 def _run_yandex(args) -> int:
     client = _build_yandex_cli(args)
     if not client.available:
-        print("Yandex x-token is not configured")
+        problem("Yandex x-token is not configured", f"{terminal_help.program_name()} login")
         return 2
     if args.yandex_action == "devices":
         data = client.devices()
+        rows = []
         for house in data.get("households") or []:
             for device in house.get("all") or []:
                 qinfo = device.get("quasar_info") or {}
                 if qinfo.get("device_id") or "станц" in (device.get("name") or "").lower():
-                    print(
-                        device.get("name"),
-                        "| id=", device.get("id"),
-                        "| item_type=", device.get("item_type"),
-                        "| platform_id=", qinfo.get("device_id"),
-                        "| online=", device.get("online"),
-                    )
+                    rows.append((
+                        device.get("name") or "-", device.get("id") or "-",
+                        device.get("item_type") or "-", qinfo.get("device_id") or "-",
+                        ("yes", "green") if device.get("online") else ("no", "yellow"),
+                    ))
+        style = Style()
+        headers = ("name", "id", "type", "platform id", "online")
+        print("\n".join(style.table(rows, headers, indent=0)) if rows else "No stations found.")
         return 0
     if args.yandex_action == "command":
         client.send_command(args.text)
@@ -321,9 +350,15 @@ def _run_stats(args) -> int:
         finally:
             db.close()
     except Exception as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False, indent=2))
+        if args.json:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+        else:
+            problem(f"could not read the metrics: {exc}", f"{terminal_help.program_name()} doctor")
         return 1
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False))
+    else:
+        print("\n".join(terminal_views.stats(summary, days, Style())))
     return 0
 
 
@@ -331,6 +366,9 @@ def main(argv=None) -> int:
     parser = build_parser()
     words = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(words)
+    if args.command is None and not words and _at_a_terminal():
+        parser.print_help()
+        return 0
     routed = _route_node_command(args, words, parser)
     if routed is not None:
         return routed
@@ -340,7 +378,7 @@ def main(argv=None) -> int:
         try:
             values = config_commands.read(args.env_file)
         except (OSError, ValueError) as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            problem(str(exc))
             return 1
         previous = {
             key: value for key, value in values.items()
@@ -352,6 +390,13 @@ def main(argv=None) -> int:
     finally:
         for key in previous:
             os.environ.pop(key, None)
+
+
+def _at_a_terminal() -> bool:
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
 
 
 def _route_node_command(args, words, parser) -> int | None:
@@ -371,8 +416,8 @@ def _route_node_command(args, words, parser) -> int | None:
             parser.print_help()
             return 0
         if not destination:
-            print("error: run `matrix node main USER@HOST` to connect owner commands to the main Matrix",
-                  file=sys.stderr)
+            problem("this computer is a node and does not know how to reach the main Matrix",
+                    "matrix node main USER@HOST  (or --local for this computer)")
             return 2
         secret = (
             (args.command, tuple(getattr(args, "words", [])[:1])) in {
@@ -382,7 +427,7 @@ def _route_node_command(args, words, parser) -> int | None:
         )
         return forward(destination, words, tty=secret)
     except (OSError, ValueError, AttributeError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        problem(str(exc))
         return 1
 
 
@@ -399,10 +444,7 @@ def _dispatch(args, parser) -> int:
             changes["port"] = args.port
         if changes:
             settings = settings.with_overrides(**changes)
-        from .bootstrap import run_server
-
-        run_server(settings)
-        return 0
+        return terminal_commands.serve(settings)
 
     if args.command in ("init", "onboard"):
         return _run_init(args)
