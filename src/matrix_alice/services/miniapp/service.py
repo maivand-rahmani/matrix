@@ -98,7 +98,7 @@ def _page() -> tuple[bytes, str]:
     policy = (
         "default-src 'none'; "
         "script-src 'self' https://telegram.org; "
-        "style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'self'; "
         "base-uri 'none'; form-action 'none'; "
         "frame-ancestors https://web.telegram.org https://*.telegram.org"
     )
@@ -741,11 +741,12 @@ class MiniApp:
             changes = {}
             if "model" in args:
                 model = str(args.get("model") or "").strip()
-                if not model:
-                    raise Refused("empty")
-                head = model.split("/", 1)[0]
-                if "/" in model and head not in hub.providers():
-                    raise ConfigError(f"нет провайдера «{head}»; без провайдера это OpenCode Go")
+                if model:
+                    head = model.split("/", 1)[0]
+                    if "/" in model and head not in hub.providers():
+                        raise ConfigError(
+                            f"нет провайдера «{head}»; без провайдера это OpenCode Go"
+                        )
                 changes["model"] = model
             if "effort" in args:
                 changes["effort"] = str(args.get("effort") or "").strip()
@@ -767,16 +768,17 @@ class MiniApp:
             if "max_tokens" in args:
                 raw = args.get("max_tokens")
                 if raw in ("", None, 0):
-                    raise Refused("bad_value")
-                if isinstance(raw, bool):
-                    raise Refused("bad_value")
-                try:
-                    number = int(raw)
-                except (TypeError, ValueError):
-                    raise Refused("bad_value") from None
-                if number <= 0 or number > 2_000_000:
-                    raise Refused("bad_value")
-                changes["max_tokens"] = number
+                    changes["max_tokens"] = 0
+                else:
+                    if isinstance(raw, bool):
+                        raise Refused("bad_value")
+                    try:
+                        number = int(raw)
+                    except (TypeError, ValueError):
+                        raise Refused("bad_value") from None
+                    if number <= 0 or number > 2_000_000:
+                        raise Refused("bad_value")
+                    changes["max_tokens"] = number
             config.set_role(role, **changes, actor=actor)
             ready = None
             try:

@@ -1,27 +1,30 @@
-/* hero and weather art */
-.hero{position:relative;overflow:hidden;border-radius:28px;padding:18px;margin-bottom:12px;color:#fff;width:100%;display:block;text-align:left;box-shadow:0 18px 36px -22px rgba(25,45,100,.65);isolation:isolate}
-.hero .small{font-size:14px;opacity:.86;font-weight:550}
-.hero .big{font-size:68px;line-height:1.02;font-weight:250;letter-spacing:-.045em;margin:6px 0 0}
-.hero .title{font-size:25px;font-weight:750;letter-spacing:-.02em;line-height:1.15}
-.hero .art{position:absolute;right:-6px;top:-4px;width:170px;height:150px;z-index:-1}
-.sk-clear{background:linear-gradient(160deg,#2476e8,#4aa9f2 55%,#8fd0fb)}
-.sk-partly{background:linear-gradient(160deg,#356fc0,#5f9bd6 55%,#9cc3e6)}
-.sk-cloud{background:linear-gradient(160deg,#4d5c74,#6f8099 55%,#9aa9bd)}
-.sk-fog{background:linear-gradient(160deg,#646f7e,#87919e 55%,#aab2bc)}
-.sk-drizzle,.sk-rain{background:linear-gradient(160deg,#27405f,#42618a 55%,#6787ad)}
-.sk-storm{background:linear-gradient(160deg,#1e1d3a,#3c3563 55%,#665389)}
-.sk-snow{background:linear-gradient(160deg,#52749f,#7b9cc4 55%,#aac4e0)}
-.sk-night{background:linear-gradient(160deg,#0c1130,#1f2558 55%,#3b3a7c)}
-.sk-night.sk-cloud,.sk-night.sk-rain,.sk-night.sk-drizzle{background:linear-gradient(160deg,#10162b,#232d48 55%,#3a4663)}
-.sk-violet{background:linear-gradient(150deg,#3a1f8f,#6d45e8 55%,#b06cf0)}
-.sk-ok{background:linear-gradient(150deg,#0f7a55,#1fa871 55%,#5fd59a)}
-.sk-bad{background:linear-gradient(150deg,#8f1d2c,#d63a45 55%,#f5835f)}
-.glass{display:flex;gap:4px;margin-top:14px;padding:8px 6px;border-radius:20px;background:rgba(255,255,255,.17);border:1px solid rgba(255,255,255,.22);overflow-x:auto;scrollbar-width:none}
+/* hero and weather art — HEMA / PLASMA palette */
+.hero{position:relative;overflow:hidden;border-radius:8px;padding:16px;margin-bottom:10px;color:#fff4f0;width:100%;display:block;text-align:left;border:1px solid var(--accent-line);box-shadow:0 18px 38px -22px rgb(0 0 0 / .65),inset 0 1px 0 rgb(255 255 255 / .08);isolation:isolate;background:#1a0c10}
+:root[data-scheme=light] .hero{box-shadow:0 16px 32px -22px rgb(42 17 23 / .35),inset 0 1px 0 rgb(255 255 255 / .18)}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 90% at 100% 0%,rgb(224 49 74 / .22),transparent 58%),linear-gradient(rgb(255 255 255 / .025) 1px,transparent 1px),linear-gradient(90deg,rgb(255 255 255 / .025) 1px,transparent 1px);background-size:auto,32px 32px,32px 32px}
+.hero .small{font-size:13px;opacity:.88;font-weight:500;line-height:1.45}
+.hero .big{font-family:var(--serif);font-size:70px;line-height:.94;font-weight:500;letter-spacing:-.04em;margin:6px 0 0}
+.hero .title{font-family:var(--serif);font-size:27px;font-weight:500;letter-spacing:-.015em;line-height:1.08}
+.hero .art{position:absolute;right:-4px;top:-4px;width:170px;height:150px;z-index:-1;opacity:.92}
+.sk-clear{background:linear-gradient(155deg,#350812,#7d0a1c 52%,#c4162e)}
+.sk-partly{background:linear-gradient(155deg,#2c0b13,#5c1524 55%,#9a3040)}
+.sk-cloud{background:linear-gradient(155deg,#23171c,#3b2a31 55%,#5b454d)}
+.sk-fog{background:linear-gradient(155deg,#272227,#443b41 55%,#62575e)}
+.sk-drizzle,.sk-rain{background:linear-gradient(155deg,#1d1118,#38232d 55%,#563844)}
+.sk-storm{background:linear-gradient(155deg,#160d13,#2e1822 55%,#4a2635)}
+.sk-snow{background:linear-gradient(155deg,#2b1d25,#4f3842 55%,#7a606b)}
+.sk-night{background:linear-gradient(155deg,#0c0709,#1d1117 55%,#3a1a27)}
+.sk-night.sk-cloud,.sk-night.sk-rain,.sk-night.sk-drizzle{background:linear-gradient(155deg,#0e090c,#22161c 55%,#37222b)}
+.sk-violet{background:linear-gradient(150deg,#2b0b16,#6d1024 55%,#b3122c)}
+.sk-ok{background:linear-gradient(150deg,#07251a,#0d5636 55%,#2a8f61)}
+.sk-bad{background:linear-gradient(150deg,#360910,#7d0a1c 55%,#c4162e)}
+.glass{display:flex;gap:4px;margin-top:14px;padding:6px;border-radius:5px;background:rgb(12 7 9 / .32);border:1px solid rgb(255 255 255 / .16);overflow-x:auto;scrollbar-width:none}
+:root[data-scheme=light] .glass{background:rgb(42 17 23 / .18)}
 .glass::-webkit-scrollbar{display:none}
-.hour{flex:1 0 50px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 0;border-radius:15px;font-size:13px}
-.hour:first-child{background:rgba(255,255,255,.2)}
-.hour b{font-size:16px;font-weight:650}
-.wx{width:26px;height:26px}
+.hour{flex:1 0 50px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:6px 0;border-radius:3px;font-size:12px}
+.hour:first-child{background:rgb(255 255 255 / .14);box-shadow:inset 0 1px 0 rgb(255 255 255 / .12)}
+.hour b{font-family:var(--mono);font-size:13.5px;font-weight:500}
+.wx{width:24px;height:24px}
 .sun-rays{transform-origin:center;transform-box:fill-box;animation:spin 24s linear infinite}
 .drift{animation:drift 7s ease-in-out infinite alternate}
 .drift.slow{animation-duration:11s;animation-direction:alternate-reverse}
@@ -34,4 +37,3 @@
 @keyframes twinkle{50%{opacity:.2}}
 .bolt{animation:bolt 3.4s linear infinite}
 @keyframes bolt{0%,86%,92%,100%{opacity:.15}89%,95%{opacity:1}}
-

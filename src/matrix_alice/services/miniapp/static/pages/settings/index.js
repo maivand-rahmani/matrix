@@ -6,6 +6,7 @@ export function createSettingsPage({
   icon,
   haptic,
   state,
+  draw,
   run,
   show,
   addSheet,
@@ -238,8 +239,10 @@ export function createSettingsPage({
             t(item.ready ? "integration_ready" : "integration_off"))))))
       : null;
 
-    return [
-      kit.head(t("settings")),
+    const segment = ["general", "behavior", "profile"].includes(state.settingsSegment)
+      ? state.settingsSegment
+      : "general";
+    const general = [
       d.voice ? choose(t("voice"), "settings.voice", d.voice, "voice_") : null,
       choose(t("style"), "settings.style", d.style, "style_"),
       d.weather ? h("section", { class: "card flush" },
@@ -251,12 +254,26 @@ export function createSettingsPage({
           kit.button(t("show"), () => run("settings.keyboard", { value: "on" })))),
       h("section", { class: "card" }, kit.button(t("new_chat"), () => run("settings.new"), "wide primary")),
       settingsBlock,
-      notificationsBlock,
-      preferencesBlock,
+    ];
+    const behavior = [notificationsBlock, preferencesBlock];
+    const profileTab = [
       profileBlock,
       integrationsBlock,
       h("section", { class: "card flush" },
         kit.linkRow("memory", "violet", t("memory"), null, () => show("memory"))),
+    ];
+    const body = segment === "general" ? general : segment === "behavior" ? behavior : profileTab;
+    return [
+      kit.head(t("settings")),
+      kit.segmented([
+        ["general", t("settings_seg_general")],
+        ["behavior", t("settings_seg_behavior")],
+        ["profile", t("settings_seg_profile")],
+      ], segment, (value) => {
+        state.settingsSegment = value;
+        draw("");
+      }),
+      ...body,
     ];
   };
 }

@@ -5,6 +5,7 @@ export function createSystemPage({
   haptic,
   state,
   load,
+  draw,
   run,
   show,
   call,
@@ -31,6 +32,9 @@ export function createSystemPage({
   };
 
   return function renderSystem(d) {
+    const segment = ["overview", "usage", "journal", "devices"].includes(state.systemSegment)
+      ? state.systemSegment
+      : "overview";
     const health = d.health || {};
     const problems = Array.isArray(health.problems) ? health.problems : [];
     const known = !!health.known;
@@ -305,15 +309,26 @@ export function createSystemPage({
           ? h("div", { class: "info-list" }, extRows)
           : h("p", { class: "muted" }, t("extensions_empty")));
 
+    const body = segment === "overview"
+      ? [...healthBlock, speakerBlock]
+      : segment === "usage"
+        ? [usageBlock]
+        : segment === "journal"
+          ? [eventsBlock, auditBlock]
+          : [nodesBlock, extensionsBlock];
+
     return [
       kit.head(t("tab_system"), t("system_sub"), kit.refreshButton(() => load(state.screen))),
-      healthBlock,
-      speakerBlock,
-      usageBlock,
-      eventsBlock,
-      auditBlock,
-      nodesBlock,
-      extensionsBlock,
+      kit.segmented([
+        ["overview", t("system_seg_overview")],
+        ["usage", t("system_seg_usage")],
+        ["journal", t("system_seg_journal")],
+        ["devices", t("system_seg_devices")],
+      ], segment, (value) => {
+        state.systemSegment = value;
+        draw("");
+      }),
+      ...body,
     ];
   };
 }

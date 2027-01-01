@@ -173,18 +173,26 @@ class SettingsServiceTests(unittest.TestCase):
         ]
         svc = self._make_service()
         models = svc.list_direct_models()
-        self.assertEqual([m["key"] for m in models], ["openai/gpt-x"])
+        # The live direct list is merged with the OpenCode Go provider catalog.
+        self.assertEqual(
+            [m["key"] for m in models],
+            ["openai/gpt-x", "opencode-go/deepseek-v4", "opencode-go/string-model"],
+        )
         self.assertEqual(
             [m["key"] for m in svc.find_models(kind="direct")],
-            ["openai/gpt-x"],
+            ["openai/gpt-x", "opencode-go/deepseek-v4", "opencode-go/string-model"],
         )
 
         svc2 = self._make_service()
         self.go.models = None
         models2 = svc2.list_direct_models()
         ids = [m["id"] for m in models2]
-        self.assertEqual(ids, ["direct-model", "deep-model"])
+        self.assertEqual(
+            ids,
+            ["direct-model", "deep-model", "deepseek-v4", "string-model"],
+        )
         self.assertEqual(models2[0]["variants"], ["low", "high"])
+        self.assertEqual(models2[2]["variants"], ["low", "high"])
 
     def test_validate_agent_and_models(self):
         self.assertEqual(self.svc.validate_agent("BUILD"), "build")

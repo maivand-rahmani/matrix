@@ -358,6 +358,35 @@ function setPageSelect(prefix, value) {
   select.value = value;
   select.dispatch("change");
 }
+function clickSegment(label) {
+  const btn = allEls(view()).find((el) => el.tagName === "BUTTON"
+    && el.getAttribute("role") === "tab" && el.textContent.trim() === label);
+  assert(btn, "segment tab " + label);
+  btn.click();
+}
+function sheetPickRow(label) {
+  const row = allEls(sheetEl()).find((el) => el.tagName === "BUTTON"
+    && el.className.split(/\s+/).includes("pick-row")
+    && el.querySelector(".pick-label")
+    && el.querySelector(".pick-label").textContent === label);
+  assert(row, "pick row " + label);
+  return row;
+}
+function pagePickRow(label) {
+  const row = allEls(view()).find((el) => el.tagName === "BUTTON"
+    && el.className.split(/\s+/).includes("pick-row")
+    && el.querySelector(".pick-label")
+    && el.querySelector(".pick-label").textContent === label);
+  assert(row, "page pick row " + label);
+  return row;
+}
+function pickerItem(name) {
+  const item = allEls(sheetEl()).find((el) => el.tagName === "BUTTON"
+    && el.className.split(/\s+/).includes("picker-item")
+    && el.textContent.includes(name));
+  assert(item, "picker item " + name);
+  return item;
+}
 function fillTask(text) {
   const ta = sheetEl().querySelector("textarea");
   assert(ta, "task textarea present");
@@ -1257,7 +1286,7 @@ await tick(30);
 assert(sameJson(lastReq("calendar.delete").args, { id: 7 }), "calendar.delete sends id after confirmation");
 await tick(250);
 
-/* ---------- 11. Settings: effective settings, notifications, preferences, profile ---------- */
+/* ---------- 11. Settings: general, behavior and profile segments ---------- */
 const settingsFixture = {
   voice: { value: "auto", options: ["off", "auto", "on"] },
   style: { value: "normal", options: ["short", "normal", "detailed"] },
@@ -1284,15 +1313,21 @@ const settingsFixture = {
     { id: "opencode", ready: true }, { id: "telegram", ready: true }, { id: "weather", ready: false },
   ],
 };
+T.store.settingsSegment = "general";
 mountScreen("settings", settingsFixture);
-const settingsExtrasText = textOf(view());
+let settingsExtrasText = textOf(view());
 assert(settingsExtrasText.includes(T.t("effective_settings")) && settingsExtrasText.includes("builder"), "Settings effective settings render");
 assert(settingsExtrasText.includes(T.t("settings_source_line", { source: "chat:100" })) && settingsExtrasText.includes(T.t("settings_source_line", { source: "global" })), "Settings show setting source");
 assert(settingsExtrasText.includes(T.t("own_pill")) && settingsExtrasText.includes(T.t("inherit_pill")), "Settings show own and inherited pills");
+assert(settingsExtrasText.includes(T.t("voice")) && settingsExtrasText.includes(T.t("style")) && settingsExtrasText.includes("Moscow"), "Settings general controls render");
+assert(!settingsExtrasText.includes(T.t("notifications_enabled")), "General segment stays focused");
+
+clickSegment(T.t("settings_seg_behavior"));
+await tick(180);
+assert(T.store.settingsSegment === "behavior", "Settings behavior segment selected");
+settingsExtrasText = textOf(view());
 assert(settingsExtrasText.includes(T.t("notifications")) && settingsExtrasText.includes("23:00–07:00"), "Settings notifications render");
 assert(settingsExtrasText.includes(T.t("preferences")) && settingsExtrasText.includes(T.t("pref_avoid_tech")) && settingsExtrasText.includes("Europe/Moscow"), "Settings preferences render");
-assert(settingsExtrasText.includes("tg:100") && settingsExtrasText.includes(T.t("profile_not_linked")) && settingsExtrasText.includes("Owner profile"), "Settings profile renders");
-assert(settingsExtrasText.includes(T.t("int_opencode")) && settingsExtrasText.includes(T.t("integration_ready")) && settingsExtrasText.includes(T.t("integration_off")), "Settings integrations render");
 
 const notifySwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("notifications_enabled"));
 assert(notifySwitch && notifySwitch.getAttribute("aria-checked") === "true", "notification switch shown on");
@@ -1358,6 +1393,14 @@ layerButton(T.t("save")).click();
 await tick(30);
 assert(sameJson(lastReq("pref.set").args, { key: "timezone", value: "Europe/Berlin" }), "pref.set timezone sends canonical value");
 
+clickSegment(T.t("settings_seg_profile"));
+await tick(180);
+assert(T.store.settingsSegment === "profile", "Settings profile segment selected");
+settingsExtrasText = textOf(view());
+assert(settingsExtrasText.includes("tg:100") && settingsExtrasText.includes(T.t("profile_not_linked")) && settingsExtrasText.includes("Owner profile"), "Settings profile renders");
+assert(settingsExtrasText.includes(T.t("int_opencode")) && settingsExtrasText.includes(T.t("integration_ready")) && settingsExtrasText.includes(T.t("integration_off")), "Settings integrations render");
+assert(settingsExtrasText.includes(T.t("memory")), "Settings profile keeps memory link");
+
 const linkBtn = pageButton(T.t("profile_link"));
 assert(linkBtn, "profile link button present");
 enqueue("profile.link", { ok: true, code: "654321", url: "https://t.me/testbot?start=link_654321" });
@@ -1378,6 +1421,7 @@ const linkedFixture = clone(settingsFixture);
 linkedFixture.profile = Object.assign({}, settingsFixture.profile, {
   linked: true, canonical_id: "ya:42", channels: ["yandex", "telegram"],
 });
+T.store.settingsSegment = "profile";
 mountScreen("settings", linkedFixture);
 const linkedText = textOf(view());
 assert(linkedText.includes(T.t("profile_linked_state")) && linkedText.includes("ya:42") && linkedText.includes("yandex, telegram"), "linked profile renders channels");
@@ -1392,114 +1436,142 @@ await tick(250);
 
 const offProfile = clone(settingsFixture);
 offProfile.profile = Object.assign({}, settingsFixture.profile, { identity_available: false });
+T.store.settingsSegment = "profile";
 mountScreen("settings", offProfile);
 assert(textOf(view()).includes(T.t("profile_identity_off")) && !pageButton(T.t("profile_link")), "identity off explains profile linking unavailable");
 const offExtras = clone(settingsFixture);
 offExtras.settings = { available: false, items: [], scopes: [], effect: "next_use" };
 offExtras.notifications = { available: false, enabled: true, quiet_start: "", quiet_end: "", muted_until: "" };
 offExtras.preferences = { available: false };
+T.store.settingsSegment = "general";
 mountScreen("settings", offExtras);
-const offExtrasText = textOf(view());
-assert(offExtrasText.includes(T.t("notifications_off")) && offExtrasText.includes(T.t("preferences_off")), "disabled settings sections explain unavailability");
-assert(!offExtrasText.includes(T.t("effective_settings")), "unavailable effective settings omitted");
+assert(!textOf(view()).includes(T.t("effective_settings")), "unavailable effective settings omitted");
+clickSegment(T.t("settings_seg_behavior"));
+await tick(180);
+const offBehaviorText = textOf(view());
+assert(offBehaviorText.includes(T.t("notifications_off")) && offBehaviorText.includes(T.t("preferences_off")), "disabled settings sections explain unavailability");
 
-/* ---------- 12. Agents: catalog, settings, roles, providers, autonomy ---------- */
+/* ---------- 12. Agents: pickers, role rules, settings, providers, automation ---------- */
 const agentsFixture = {
   available: true, management: true,
   opencode: {
     available: true, agents_error: false, models_error: false,
-    agents: [{ id: "builder", name: "Builder", description: "Builds things" }],
-    models: [{ key: "acme/fast", name: "Acme Fast", provider: "acme", variants: ["max"] }],
+    agents: [
+      { id: "builder", name: "Builder", description: "Builds things", mode: "primary" },
+      { id: "planner", name: "Planner", description: "Plans", mode: "subagent" },
+    ],
+    models: [
+      { key: "acme/fast", name: "Acme Fast", provider: "acme", variants: ["max"] },
+      { key: "acme/think", name: "Acme Think", provider: "acme", variants: ["fast", "max"] },
+    ],
   },
+  direct_models: [
+    { key: "direct-model", name: "Direct Model", provider: "opencode-go", variants: ["low", "high"] },
+  ],
   settings: {
     available: true, surface: "telegram_text", scope: "chat", scopes: ["chat", "channel", "user"],
     chat_scope: "100", busy: false, has_session: false, effect: "after_current",
     items: [
       { key: "agent", value: "builder", global: "", source: "chat:100", scopes: { chat: "builder", channel: "", user: "" }, own: "builder", inherited: false },
       { key: "agent_model", value: "", global: "acme/fast", source: "global", scopes: { chat: "", channel: "", user: "" }, own: "", inherited: true },
+      { key: "direct_model", value: "", global: "direct-model", source: "global", scopes: { chat: "", channel: "", user: "" }, own: "", inherited: true },
     ],
   },
-  roles: [{
-    role: "dialogue", title_ru: "Диалог", title_en: "Dialogue", model: "acme/fast", effort: "high",
-    fallback: ["acme/backup"], ready: true, own: { model: "acme/fast", effort: "high", max_tokens: 8000 },
-  }],
+  roles: [
+    {
+      role: "dialogue", title_ru: "Диалог", title_en: "Dialogue", model: "acme/fast", effort: "high",
+      fallback: ["acme/backup"], ready: true, own: { model: "acme/fast", effort: "high", max_tokens: 8000 },
+      own_fallback: [], parent: "", needs_tools: true,
+    },
+    {
+      role: "memory", title_ru: "Память", title_en: "Memory role", model: "acme/think", effort: "low",
+      fallback: [], ready: false, own: {}, own_fallback: [], parent: "dialogue", needs_tools: false,
+    },
+  ],
   providers: [{ id: "acme", kind: "api", billing: "subscription", enabled: true, ready: true, has_key: true, models: 3 }],
   paid_fallback: true,
   autonomy: { level: "assist", levels: ["off", "observe", "assist", "act"], available: true },
   limits: [{ name: "steps_day", value: 20, default: 10, changed: true }],
   executor: "opencode", executor_options: ["opencode", "node:laptop", "ext:demo"],
 };
+T.store.agentsSegment = "models";
+T.store.agentsRolesExpanded = false;
 mountScreen("agents", agentsFixture);
-const agentsText = textOf(view());
-assert(agentsText.includes(T.t("agents_opencode")) && agentsText.includes("Builder") && agentsText.includes("Builds things"), "Agents OpenCode agents render");
-assert(agentsText.includes("Acme Fast") && agentsText.includes("acme/fast") && agentsText.includes(T.t("agents_variants", { list: "max" })), "Agents OpenCode models render");
+let agentsText = textOf(view());
+assert(agentsText.includes(T.t("agents_work_config")), "Agents show working configuration section");
 assert(agentsText.includes(T.t("agents_effect_after_current")), "Agents show settings effect timing");
 assert(agentsText.includes(T.t("agents_source_line", { source: "chat:100", global: T.t("setting_empty") })), "Agents show setting source and global default");
 assert(agentsText.includes(T.t("own_pill")) && agentsText.includes(T.t("inherit_pill")), "Agents show scope inheritance");
-assert(agentsText.includes(T.t("agents_scopes_line", { chat: "builder", channel: "—", user: "—" })), "Agents show scope values");
-assert(agentsText.includes("Dialogue") && agentsText.includes(T.t("agents_ready")) && agentsText.includes("acme/backup"), "Agents matrix roles render");
-assert(agentsText.includes(T.t("agents_provider_line", { kind: "api", models: 3, billing: T.t("billing_subscription") })) && agentsText.includes(T.t("agents_key_set")), "Agents provider row renders");
-assert(agentsText.includes(T.t("agents_paid")) && agentsText.includes(T.t("agents_autonomy")), "Agents paid fallback and autonomy render");
-assert(agentsText.includes(T.t("limit_steps_day")) && agentsText.includes(T.t("agents_changed")) && agentsText.includes("20"), "Agents limits render");
-assert(agentsText.includes(T.t("agents_executor")), "Agents executor renders");
+assert(agentsText.includes(T.t("agents_roles")) && agentsText.includes(T.t("agents_roles_count", { n: 2 })), "Agents roles card shows count");
+assert(agentsText.includes("Dialogue") && agentsText.includes("Acme Fast") && agentsText.includes("high"), "Agents roles show effective model and effort");
+assert(!agentsText.includes("Memory role"), "secondary role hidden until expanded");
+assert(agentsText.includes(T.t("agents_catalog")) && agentsText.includes(T.t("agents_catalog_agents")) && agentsText.includes(T.t("agents_catalog_models")), "Agents catalog rendered");
+const catalogStats = allEls(view()).filter((el) => el.className.split(/\s+/).includes("catalog-stat"));
+assert(catalogStats.length === 2, "catalog summary has two stats");
+assert(textOf(catalogStats[0]).includes("2") && textOf(catalogStats[1]).includes("3"), "catalog counts agents and full model list");
 
-// setting edit with scope change
-let agentSettingRow = allEls(view()).find((el) => el.className.split(/\s+/).includes("info-row") && el.textContent.includes(T.t("setting_agent")) && el.textContent.includes("builder"));
-assert(agentSettingRow, "agent setting row present");
-allEls(agentSettingRow).find((el) => el.tagName === "BUTTON").click();
-await tick(20);
-assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_agent") })), "agent setting sheet opens");
-assert(sheetText().includes(T.t("agents_source_line", { source: "chat:100", global: T.t("setting_empty") })), "agent setting sheet shows source");
-const scopeSelect = selectByPrefix("agent-setting-scope-");
-assert(scopeSelect && scopeSelect.value === "chat", "agent setting defaults to chat scope");
-setSelect("agent-setting-scope-", "channel");
-const settingValueInput = sheetEl().querySelector("input");
-assert(settingValueInput.value === "", "scope change loads that scope value");
-settingValueInput.value = "planner";
-enqueue("agents.set", { ok: true, say: "saved", applied: false, deferred: false, rotated: false });
-layerButton(T.t("save")).click();
-await tick(30);
-assert(sameJson(lastReq("agents.set").args, { key: "agent", value: "planner", scope: "channel" }), "agents.set sends key/value/scope");
-await tick(250);
-
-agentSettingRow = allEls(view()).find((el) => el.className.split(/\s+/).includes("info-row") && el.textContent.includes(T.t("setting_agent")) && el.textContent.includes("builder"));
-allEls(agentSettingRow).find((el) => el.tagName === "BUTTON").click();
-await tick(20);
-enqueue("agents.reset", { ok: true, say: "saved" });
-layerButton(T.t("reset")).click();
+pageButton(T.t("agents_roles_more", { n: 1 })).click();
 await tick(10);
-assert(sheetText().includes(T.t("sure_setting_reset")), "setting reset asks confirmation");
-layerButton(T.t("reset")).click();
-await tick(30);
-assert(sameJson(lastReq("agents.reset").args, { key: "agent", scope: "chat" }), "agents.reset sends key and scope");
-await tick(250);
+assert(textOf(view()).includes("Memory role"), "secondary role revealed");
+pageButton(T.t("agents_roles_less")).click();
+await tick(10);
+assert(!textOf(view()).includes("Memory role"), "secondary role collapses again");
 
-// role edit and reset
-const roleCard = allEls(view()).find((el) => el.tagName === "SECTION" && el.className.split(/\s+/).includes("card") && el.textContent.includes("Dialogue"));
-assert(roleCard, "role card present");
-allEls(roleCard).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("edit")).click();
+// role sheet with pickers only
+let roleRow = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("role-row") && el.textContent.includes("Dialogue"));
+assert(roleRow, "role row present");
+roleRow.click();
 await tick(20);
 assert(sheetText().includes(T.t("agents_role_title", { name: "Dialogue" })), "role sheet opens");
-assert(sheetText().includes(T.t("agents_effective_line", { model: "acme/fast", effort: "high", fallback: "acme/backup" })), "role sheet shows effective values");
-const roleInputs = sheetEl().querySelectorAll("input");
-const roleTextInputs = roleInputs.filter((i) => i.type === "text");
-const roleModelInput = roleTextInputs[0];
-const roleFallbackInput = roleTextInputs[1];
-const roleTokensInput = roleInputs.find((i) => i.type === "number");
-roleModelInput.value = "acme/other";
-roleFallbackInput.value = "acme/x, acme/y";
-roleTokensInput.value = "5000";
-setSelect("role-effort-dialogue", "xhigh");
+assert(sheetText().includes(T.t("agents_effective_line", { model: "Acme Fast", effort: "high", fallback: "acme/backup" })), "role sheet shows effective values");
+assert(sheetText().includes(T.t("agents_model_rules")), "role sheet shows rule editor");
+assert(sheetEl().querySelectorAll("input").length === 0 && sheetEl().querySelectorAll("textarea").length === 0, "role rules use choices, not text inputs");
+
+sheetPickRow(T.t("agent_model")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_model")), "role model picker opens");
+assert(sheetEl().querySelectorAll(".picker-item").length === 4, "role model picker lists inherit and all models");
+assert(pickerItem("Direct Model"), "full model list includes direct models");
+pickerItem("Direct Model").click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_role_title", { name: "Dialogue" })), "model pick returns to role sheet");
+assert(sheetText().includes("Direct Model"), "picked model summarised in role sheet");
+
+const effortBtn = allEls(sheetEl()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("choice-item") && el.textContent.trim() === "xhigh");
+assert(effortBtn, "effort choice present");
+effortBtn.click();
+assert(effortBtn.getAttribute("aria-pressed") === "true", "effort choice selected");
+
+sheetPickRow(T.t("agents_fallback")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_fallback")), "fallback picker opens");
+assert(layerButton(T.t("done")) && layerButton(T.t("cancel")), "multi picker has done and cancel");
+pickerItem("Acme Fast").click();
+layerButton(T.t("done")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_role_title", { name: "Dialogue" })), "fallback pick returns to role sheet");
+assert(sheetText().includes(T.t("agents_fallback_count", { n: 1 })), "fallback selection count shown");
+
+sheetPickRow(T.t("agents_max_tokens")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_tokens")), "token picker opens");
+pickerItem("8192").click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_tokens_value", { n: 8192 })), "token preset chosen");
+
 enqueue("matrix.role.set", { ok: true, say: "saved", ready: true });
 layerButton(T.t("save")).click();
 await tick(30);
 assert(sameJson(lastReq("matrix.role.set").args, {
-  role: "dialogue", effort: "xhigh", fallback: "acme/x, acme/y", model: "acme/other", max_tokens: 5000,
-}), "matrix.role.set sends role fields");
+  role: "dialogue", model: "opencode-go/direct-model", effort: "xhigh",
+  fallback: ["acme/fast"], max_tokens: 8192,
+}), "matrix.role.set sends picker choices");
 await tick(250);
 
-const roleCardAgain = allEls(view()).find((el) => el.tagName === "SECTION" && el.className.split(/\s+/).includes("card") && el.textContent.includes("Dialogue"));
-allEls(roleCardAgain).find((el) => el.tagName === "BUTTON" && el.textContent.trim() === T.t("reset")).click();
+roleRow = allEls(view()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("role-row") && el.textContent.includes("Dialogue"));
+roleRow.click();
+await tick(20);
+layerButton(T.t("reset")).click();
 await tick(10);
 assert(sheetText().includes(T.t("sure_role_reset")), "role reset asks confirmation");
 enqueue("matrix.role.reset", { ok: true, say: "saved" });
@@ -1508,7 +1580,87 @@ await tick(30);
 assert(sameJson(lastReq("matrix.role.reset").args, { role: "dialogue" }), "matrix.role.reset sends role");
 await tick(250);
 
-// provider toggle and billing
+// scoped agent setting with picker and scope change
+let settingRow = pagePickRow(T.t("setting_agent"));
+settingRow.click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_agent") })), "agent setting sheet opens");
+assert(sheetText().includes(T.t("agents_source_line", { source: "chat:100", global: T.t("setting_empty") })), "agent setting sheet shows source");
+const scopeSelect = selectByPrefix("agent-setting-scope-");
+assert(scopeSelect && scopeSelect.value === "chat", "agent setting defaults to chat scope");
+setSelect("agent-setting-scope-", "channel");
+await tick(10);
+assert(sheetText().includes(T.t("agents_not_chosen")), "empty channel scope shows not chosen");
+sheetPickRow(T.t("agents_value")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_agent")), "agent picker opens");
+pickerItem("Builder").click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_agent") })), "agent pick returns to setting sheet");
+enqueue("agents.set", { ok: true, say: "saved", applied: false, deferred: false, rotated: false });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.set").args, { key: "agent", value: "builder", scope: "channel" }), "agents.set sends picker value and scope");
+await tick(250);
+
+settingRow = pagePickRow(T.t("setting_agent"));
+settingRow.click();
+await tick(20);
+layerButton(T.t("reset")).click();
+await tick(10);
+assert(sheetText().includes(T.t("sure_setting_reset")), "setting reset asks confirmation");
+enqueue("agents.reset", { ok: true, say: "saved" });
+layerButton(T.t("reset")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.reset").args, { key: "agent", scope: "chat" }), "agents.reset sends key and scope");
+await tick(250);
+
+// agent model and direct model pickers with variant/effort choices
+pagePickRow(T.t("setting_agent_model")).click();
+await tick(20);
+sheetPickRow(T.t("agents_value")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_model")), "agent model picker opens");
+pickerItem("Acme Think").click();
+await tick(20);
+const variantBtn = allEls(sheetEl()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("choice-item") && el.textContent.trim() === "max");
+assert(variantBtn, "model variant choices shown");
+variantBtn.click();
+await tick(10);
+assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_agent_model") })), "variant returns to setting sheet");
+enqueue("agents.set", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.set").args, { key: "agent_model", value: "acme/think/max", scope: "chat" }), "agent model variant saved through picker");
+await tick(250);
+
+pagePickRow(T.t("setting_direct_model")).click();
+await tick(20);
+sheetPickRow(T.t("agents_value")).click();
+await tick(20);
+assert(sheetText().includes(T.t("agents_pick_direct")), "direct model picker opens");
+pickerItem("Direct Model").click();
+await tick(20);
+const effortLow = allEls(sheetEl()).find((el) => el.tagName === "BUTTON" && el.className.split(/\s+/).includes("choice-item") && el.textContent.trim() === "low");
+assert(effortLow, "direct model effort choices shown");
+effortLow.click();
+await tick(10);
+assert(sheetText().includes(T.t("agents_setting_title", { name: T.t("setting_direct_model") })), "direct effort returns to setting sheet");
+enqueue("agents.set", { ok: true, say: "saved" });
+layerButton(T.t("save")).click();
+await tick(30);
+assert(sameJson(lastReq("agents.set").args, { key: "direct_model", value: "direct-model/low", scope: "chat" }), "direct model saved without provider prefix");
+await tick(250);
+
+// providers segment
+clickSegment(T.t("agents_seg_providers"));
+await tick(180);
+assert(T.store.agentsSegment === "providers", "providers segment selected");
+let segText = textOf(view());
+assert(segText.includes(T.t("agents_paid")), "paid fallback toggle in providers segment");
+assert(segText.includes(T.t("agents_provider_line", { kind: "api", models: 3, billing: T.t("billing_subscription") })) && segText.includes(T.t("agents_key_set")), "Agents provider row renders");
+assert(!segText.includes(T.t("agents_work_config")), "models configuration hidden in providers segment");
+
 const providerSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === "acme");
 assert(providerSwitch && providerSwitch.getAttribute("aria-checked") === "true", "provider switch present");
 enqueue("matrix.provider.toggle", { ok: true, say: "saved" });
@@ -1529,7 +1681,6 @@ await tick(30);
 assert(sameJson(lastReq("matrix.provider.billing").args, { id: "acme", billing: "paid" }), "matrix.provider.billing sends id and billing");
 await tick(250);
 
-// paid fallback
 const paidSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("agents_paid"));
 assert(paidSwitch && paidSwitch.getAttribute("aria-checked") === "true", "paid fallback switch present");
 enqueue("matrix.paid", { ok: true, say: "saved" });
@@ -1541,7 +1692,16 @@ await tick(30);
 assert(sameJson(lastReq("matrix.paid").args, { enabled: false }), "matrix.paid toggles fallback");
 await tick(250);
 
-// autonomy level segmented
+// automation segment
+clickSegment(T.t("agents_seg_automation"));
+await tick(180);
+assert(T.store.agentsSegment === "automation", "automation segment selected");
+segText = textOf(view());
+assert(segText.includes(T.t("agents_autonomy")), "autonomy card renders");
+assert(segText.includes(T.t("limit_steps_day")) && segText.includes(T.t("agents_changed")) && segText.includes("20"), "Agents limits render");
+assert(segText.includes(T.t("agents_executor")), "Agents executor renders");
+assert(!segText.includes(T.t("agents_paid")), "providers hidden in automation segment");
+
 const actTab = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("role") === "tab" && el.textContent.trim() === T.t("autonomy_act"));
 assert(actTab, "autonomy act tab present");
 enqueue("autonomy.level", { ok: true, say: "saved" });
@@ -1553,8 +1713,7 @@ await tick(30);
 assert(sameJson(lastReq("autonomy.level").args, { level: "act" }), "autonomy.level sends level");
 await tick(250);
 
-// limit edit
-const limitCard = allEls(view()).find((el) => el.tagName === "DIV" && el.className.split(/\s+/).includes("card") && el.textContent.includes(T.t("limit_steps_day")));
+const limitCard = allEls(view()).find((el) => el.tagName === "SECTION" && el.className.split(/\s+/).includes("card") && el.textContent.includes(T.t("limit_steps_day")));
 assert(limitCard, "limit card present");
 allEls(limitCard).find((el) => el.tagName === "BUTTON").click();
 await tick(20);
@@ -1567,7 +1726,6 @@ await tick(30);
 assert(sameJson(lastReq("autonomy.limit").args, { name: "steps_day", value: 42 }), "autonomy.limit sends numeric value");
 await tick(250);
 
-// executor select
 enqueue("autonomy.executor", { ok: true, say: "saved" });
 setPageSelect("autonomy-executor", "node:laptop");
 await tick(10);
@@ -1580,11 +1738,14 @@ await tick(250);
 const agentsOff = {
   available: false, management: false,
   opencode: { available: false, agents: [], models: [], agents_error: false, models_error: false },
+  direct_models: [],
   settings: { available: false, items: [], scopes: [], effect: "next_use" },
   roles: [], providers: [], paid_fallback: false,
   autonomy: { level: "", levels: [], available: false },
   limits: [], executor: "opencode", executor_options: ["opencode"],
 };
+T.store.agentsSegment = "models";
+T.store.agentsRolesExpanded = false;
 mountScreen("agents", agentsOff);
 const agentsOffText = textOf(view());
 for (const key of ["agents_off", "agents_opencode_off", "agents_settings_off", "agents_management_off"]) {
@@ -1592,7 +1753,7 @@ for (const key of ["agents_off", "agents_opencode_off", "agents_settings_off", "
 }
 assert(!pageButton(T.t("edit")) && !pageButton(T.t("reset")), "no management controls when unavailable");
 
-/* ---------- 13. System: health, watch, usage, events, audit, nodes, extensions ---------- */
+/* ---------- 13. System: overview, usage, journal and devices segments ---------- */
 const systemFixture = {
   health: {
     known: true, problems: ["disk"], disk: 88, memory: 40, failed_units: 0, cert: 30, load: 1.23,
@@ -1622,17 +1783,13 @@ const systemFixture = {
     ],
   },
 };
+T.store.systemSegment = "overview";
 mountScreen("system", systemFixture);
-const systemText = textOf(view());
+let systemText = textOf(view());
 assert(systemText.includes(T.t("bad_title")) && systemText.includes("88%") && systemText.includes("1.23"), "System health renders");
 assert(systemText.includes(T.t("watch_on")) && systemText.includes("10:00") && systemText.includes("warn"), "System watch renders");
 assert(systemText.includes(T.t("speaker_ready")), "System speaker status renders");
-assert(systemText.includes("m") && systemText.includes(T.t("usage_calls", { n: 4 })) && systemText.includes(T.t("usage_errors", { n: 1 })), "System usage rows render");
-assert(systemText.includes(T.t("usage_cost", { cost: "0.5", estimated: " " + T.t("usage_estimated") })), "System usage cost renders");
-assert(systemText.includes(T.t("usage_totals", { tokens: 100, cost: 1.2 })), "System usage totals render");
-assert(systemText.includes("goal.step") && systemText.includes("Subject") && systemText.includes("Summary text"), "System events and audit render");
-assert(systemText.includes("laptop") && systemText.includes(T.t("node_status_online")) && systemText.includes(T.t("node_status_pending")), "System nodes render");
-assert(systemText.includes("Demo") && systemText.includes(T.t("ext_status_off")) && systemText.includes(T.t("ext_status_on")), "System extensions render");
+assert(!systemText.includes(T.t("usage_title", { days: 7 })), "Overview stays focused on health");
 
 // watch pause and check now
 const watchSwitch = allEls(view()).find((el) => el.tagName === "BUTTON" && el.getAttribute("aria-label") === T.t("watch"));
@@ -1645,6 +1802,28 @@ enqueue("watch.now", { ok: true, say: "checking" });
 pageButton(T.t("watch_now")).click();
 await tick(30);
 assert(sameJson(lastReq("watch.now").args, {}), "watch.now called");
+
+clickSegment(T.t("system_seg_usage"));
+await tick(180);
+assert(T.store.systemSegment === "usage", "usage segment selected");
+systemText = textOf(view());
+assert(systemText.includes("m") && systemText.includes(T.t("usage_calls", { n: 4 })) && systemText.includes(T.t("usage_errors", { n: 1 })), "System usage rows render");
+assert(systemText.includes(T.t("usage_cost", { cost: "0.5", estimated: " " + T.t("usage_estimated") })), "System usage cost renders");
+assert(systemText.includes(T.t("usage_totals", { tokens: 100, cost: 1.2 })), "System usage totals render");
+
+clickSegment(T.t("system_seg_journal"));
+await tick(180);
+assert(T.store.systemSegment === "journal", "journal segment selected");
+systemText = textOf(view());
+assert(systemText.includes("goal.step") && systemText.includes("Subject") && systemText.includes("Summary text"), "System events and audit render");
+assert(systemText.includes(T.t("events_title")) && systemText.includes(T.t("audit_title")), "journal shows events and audit");
+
+clickSegment(T.t("system_seg_devices"));
+await tick(180);
+assert(T.store.systemSegment === "devices", "devices segment selected");
+systemText = textOf(view());
+assert(systemText.includes("laptop") && systemText.includes(T.t("node_status_online")) && systemText.includes(T.t("node_status_pending")), "System nodes render");
+assert(systemText.includes("Demo") && systemText.includes(T.t("ext_status_off")) && systemText.includes(T.t("ext_status_on")), "System extensions render");
 
 // nodes pair
 enqueue("nodes.pair", { ok: true, code: "PAIR123", server: "https://server.example" });
@@ -1749,11 +1928,23 @@ const systemOff = {
   nodes: { available: false, items: [], jobs: [] },
   extensions: { available: false, items: [] },
 };
+T.store.systemSegment = "overview";
 mountScreen("system", systemOff);
-const systemOffText = textOf(view());
-for (const key of ["no_data", "watch_off", "speaker_off", "usage_empty", "events_empty", "audit_empty", "nodes_off", "extensions_off"]) {
-  assert(systemOffText.includes(T.t(key)), "system empty state: " + key);
+let systemOffText = textOf(view());
+for (const key of ["no_data", "watch_off", "speaker_off"]) {
+  assert(systemOffText.includes(T.t(key)), "system overview empty state: " + key);
 }
+T.store.systemSegment = "usage";
+T.draw("");
+assert(textOf(view()).includes(T.t("usage_empty")), "system empty usage state");
+T.store.systemSegment = "journal";
+T.draw("");
+systemOffText = textOf(view());
+assert(systemOffText.includes(T.t("events_empty")) && systemOffText.includes(T.t("audit_empty")), "system empty journal state");
+T.store.systemSegment = "devices";
+T.draw("");
+systemOffText = textOf(view());
+assert(systemOffText.includes(T.t("nodes_off")) && systemOffText.includes(T.t("extensions_off")), "system empty devices state");
 assert(!pageButton(T.t("node_pair")), "no pairing button when devices unavailable");
 
 /* ---------- 14. run status truncation and retry with fresh confirmation ---------- */

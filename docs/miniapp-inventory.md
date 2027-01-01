@@ -80,9 +80,9 @@ addressable:
 | --- | --- | --- |
 | Today (`today`) | Weather (`weather`) | Greeting, weather, calendar timeline, tasks summary, notes, attention alerts, quick actions |
 | Work (`work`) | Plan (`plan`) | Shared tabs: Work (agent launcher, running/failed/finished jobs, sessions), Tasks, Reminders, Goals |
-| Agents (`agents`) | — | OpenCode agents/models catalog, Matrix roles/providers, paid fallback, autonomy level/limits/executor, scoped agent settings |
-| System (`system`) | Speaker (`speaker`), Server (`server`) | Health/watch, speaker, usage, events, audit, devices, extensions |
-| Settings (`settings`) | More (`more`), Memory (`memory`) | Voice/style/city/keyboard/new chat, effective settings, notifications, preferences, profile, integrations, memory |
+| Agents (`agents`) | — | Segmented Models / Providers / Automation: scoped agent/config pickers, role rules with model/effort/fallback/token pickers, OpenCode catalog, providers and paid fallback, autonomy level/limits/executor |
+| System (`system`) | Speaker (`speaker`), Server (`server`) | Segmented Overview (health/watch/speaker), Usage, Journal (events/audit), Devices (nodes/extensions) |
+| Settings (`settings`) | More (`more`), Memory (`memory`) | Segmented General (voice/style/city/keyboard/new chat/effective settings), Behavior (notifications/preferences), Profile (identity/integrations/memory) |
 
 Segment memory keeps the last Work/Plan segment per screen; legacy links and
 bookmarks keep working through the tab bar and back buttons.

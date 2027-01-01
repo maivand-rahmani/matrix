@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from ...core.ai import ROLES
 from ...core.autonomy import AUTONOMY_LEVELS, LIMIT_DEFAULTS
 from ...core.safety.redaction import redact_text
 from ...core.telegram.settings import SETTING_KEYS
@@ -673,6 +674,7 @@ class Screens:
                         "id": clean(agent_id, 64),
                         "name": clean(agent.get("name") or agent_id, 120),
                         "description": clean(agent.get("description"), 300),
+                        "mode": clean(agent.get("mode"), 20),
                     }
                 )
         except Exception as exc:
@@ -718,6 +720,44 @@ class Screens:
             result["agents_error"] and result["models_error"]
         )
         return result
+
+    def _direct_models(self) -> list[dict]:
+        service = getattr(self.router, "agent_settings", None)
+        if service is None:
+            return []
+        try:
+            raw = service.list_direct_models() or []
+        except Exception as exc:
+            log("miniapp direct models failed", type(exc).__name__)
+            return []
+        found = []
+        seen = set()
+        for model in raw:
+            if not isinstance(model, dict):
+                continue
+            ident = str(model.get("id") or model.get("modelID") or "").strip()
+            if not ident:
+                key = str(model.get("key") or "").strip()
+                ident = key.split("/", 1)[1] if "/" in key else key
+            if not ident or ident in seen:
+                continue
+            seen.add(ident)
+            variants = model.get("variants") or []
+            if isinstance(variants, dict):
+                variants = list(variants)
+            found.append(
+                {
+                    "key": clean(ident, 200),
+                    "name": clean(model.get("name") or ident, 160),
+                    "provider": clean(model.get("provider") or "opencode-go", 80),
+                    "variants": [
+                        clean(item, 60)
+                        for item in variants[:20]
+                        if isinstance(item, str) and item.strip()
+                    ],
+                }
+            )
+        return found
 
     def _watch_state(self, ctx, language: str) -> dict:
         router = self.router
@@ -967,6 +1007,18 @@ class Screens:
                                 if key in ("model", "effort", "max_tokens")
                                 and not isinstance(value, (list, dict))
                             },
+                            "own_fallback": [
+                                clean(item, 200)
+                                for item in (((row.get("own") or {}).get("fallback")) or [])[:8]
+                                if isinstance(item, str) and item.strip()
+                            ],
+                            "parent": clean(
+                                getattr(ROLES.get(row.get("role")), "parent", ""),
+                                40,
+                            ),
+                            "needs_tools": bool(
+                                getattr(ROLES.get(row.get("role")), "needs_tools", False)
+                            ),
                         }
                     )
             except Exception as exc:
@@ -1038,6 +1090,7 @@ class Screens:
             "available": catalog["available"] or console is not None,
             "management": console is not None,
             "opencode": catalog,
+            "direct_models": self._direct_models(),
             "settings": self._effective_settings(
                 ctx, ("agent", "agent_model", "direct_model")
             ),

@@ -219,6 +219,18 @@ class TelegramAgentSettingsService:
 
     def list_direct_models(self, force: bool = False) -> list[dict]:
         def fetch():
+            models = []
+            seen = set()
+
+            def add(item: dict) -> None:
+                if not isinstance(item, dict):
+                    return
+                ident = str(item.get("id") or "").strip()
+                if not ident or ident in seen:
+                    return
+                seen.add(ident)
+                models.append(item)
+
             client = self.opencode_go
             method = getattr(client, "list_models", None)
             if callable(method):
@@ -227,54 +239,80 @@ class TelegramAgentSettingsService:
                 except Exception as exc:
                     log("direct model list failed", repr(exc))
                     raw = []
-                result = []
                 for item in raw:
-                    normalized = self._normalize_model(item)
-                    if normalized is not None:
-                        result.append(normalized)
-                if result:
-                    return result
-            # Offline fallback: configured OpenCode Go models.
-            models = []
-            for name in (
-                getattr(self.settings, "opencode_go_model", ""),
-                getattr(self.settings, "direct_deep_model", ""),
-                getattr(self.settings, "direct_fallback_model", ""),
-            ):
-                value = str(name or "").strip()
-                if value and value not in [m["id"] for m in models]:
-                    models.append(
-                        {
-                            "provider": "opencode-go",
-                            "id": value,
-                            "modelID": value,
-                            "providerID": "opencode-go",
-                            "key": value,
-                            "name": value,
-                            "type": "chat",
-                            "variants": [
-                                str(
-                                    getattr(
-                                        self.settings,
-                                        "direct_reasoning_effort",
-                                        "",
+                    add(self._normalize_model(item))
+            if not models:
+                # Offline fallback: configured OpenCode Go models.
+                for name in (
+                    getattr(self.settings, "opencode_go_model", ""),
+                    getattr(self.settings, "direct_deep_model", ""),
+                    getattr(self.settings, "direct_fallback_model", ""),
+                ):
+                    value = str(name or "").strip()
+                    if value:
+                        add(
+                            {
+                                "provider": "opencode-go",
+                                "id": value,
+                                "modelID": value,
+                                "providerID": "opencode-go",
+                                "key": value,
+                                "name": value,
+                                "type": "chat",
+                                "variants": [
+                                    v
+                                    for v in (
+                                        str(
+                                            getattr(
+                                                self.settings,
+                                                "direct_reasoning_effort",
+                                                "",
+                                            )
+                                            or ""
+                                        ),
+                                        str(
+                                            getattr(
+                                                self.settings,
+                                                "direct_deep_reasoning_effort",
+                                                "",
+                                            )
+                                            or ""
+                                        ),
                                     )
-                                    or ""
-                                ),
-                                str(
-                                    getattr(
-                                        self.settings,
-                                        "direct_deep_reasoning_effort",
-                                        "",
-                                    )
-                                    or ""
-                                ),
-                            ],
-                        }
-                    )
-                    models[-1]["variants"] = [
-                        v for v in models[-1]["variants"] if v
-                    ]
+                                    if v
+                                ],
+                            }
+                        )
+            # The same OpenCode Go subscription serves the direct path; its
+            # OpenCode provider catalog is the full list of available models.
+            try:
+                catalog = self.list_models()
+            except Exception:
+                catalog = []
+            for item in catalog:
+                if not isinstance(item, dict):
+                    continue
+                if _lower(item.get("provider")) != "opencode-go":
+                    continue
+                ident = str(item.get("id") or "").strip()
+                if not ident or ident in seen:
+                    continue
+                seen.add(ident)
+                variants = item.get("variants") or []
+                if isinstance(variants, dict):
+                    variants = list(variants)
+                models.append(
+                    {
+                        "provider": "opencode-go",
+                        "id": ident,
+                        "modelID": ident,
+                        "providerID": "opencode-go",
+                        "key": "opencode-go/" + ident,
+                        "name": str(item.get("name") or ident),
+                        "type": "chat",
+                        "variants": [str(v) for v in variants if str(v).strip()],
+                    }
+                )
             return models
 
         return self._cached(

@@ -46,12 +46,18 @@ export function createTelegram(win = globalThis.window) {
       if (visible) tg.BackButton.show();
       else tg.BackButton.hide();
     },
-    setChromeColors() {
-      if (since("6.1")) {
+    setChromeColors(colors) {
+      const header = colors && colors.header;
+      const background = colors && colors.background;
+      const bottom = colors && colors.bottom;
+      if (since("6.9") && header && background) {
+        tg.setHeaderColor(header);
+        tg.setBackgroundColor(background);
+      } else if (since("6.1")) {
         tg.setHeaderColor("secondary_bg_color");
         tg.setBackgroundColor("secondary_bg_color");
       }
-      if (since("7.10")) tg.setBottomBarColor("secondary_bg_color");
+      if (since("7.10")) tg.setBottomBarColor(bottom || "secondary_bg_color");
     },
     close() {
       if (tg) tg.close();

@@ -32,6 +32,10 @@ export function createState(screen = "today") {
     draft: "",
     filter: "",
     problem: "",
+    agentsSegment: "models",
+    agentsRolesExpanded: false,
+    systemSegment: "overview",
+    settingsSegment: "general",
     agentDraft: { task: "", effort: "normal", agent: "", model: "", variant: "" },
   };
 }

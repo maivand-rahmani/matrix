@@ -20,6 +20,7 @@ _ASSET_PREFIXES = (VERSIONED_ASSET_PREFIX, ASSET_PREFIX)
 
 _JS = "text/javascript; charset=utf-8"
 _CSS = "text/css; charset=utf-8"
+_FONT = "font/woff2"
 
 ASSET_MANIFEST = MappingProxyType({
     "app/create-app.js": _JS,
@@ -29,6 +30,12 @@ ASSET_MANIFEST = MappingProxyType({
     "app/styles.css": _CSS,
     "app/theme.js": _JS,
     "shared/api/client.js": _JS,
+    "shared/fonts/bodoni-moda-italic-var.woff2": _FONT,
+    "shared/fonts/bodoni-moda-var.woff2": _FONT,
+    "shared/fonts/ibm-plex-mono-500.woff2": _FONT,
+    "shared/fonts/ibm-plex-mono-600.woff2": _FONT,
+    "shared/fonts/instrument-sans-italic-var.woff2": _FONT,
+    "shared/fonts/instrument-sans-var.woff2": _FONT,
     "shared/i18n/index.js": _JS,
     "shared/i18n/messages.js": _JS,
     "shared/styles/base.css": _CSS,
@@ -41,6 +48,7 @@ ASSET_MANIFEST = MappingProxyType({
     "shared/ui/dom.js": _JS,
     "shared/ui/icons.js": _JS,
     "shared/ui/kit.js": _JS,
+    "shared/ui/picker.js": _JS,
     "shared/ui/sheet.js": _JS,
     "shared/ui/svg.js": _JS,
     "shared/ui/toast.js": _JS,

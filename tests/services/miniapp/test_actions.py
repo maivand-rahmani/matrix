@@ -155,6 +155,7 @@ class ActionTests(unittest.TestCase):
                     "available",
                     "management",
                     "opencode",
+                    "direct_models",
                     "settings",
                     "roles",
                     "providers",
@@ -537,6 +538,12 @@ class ActionTests(unittest.TestCase):
         row = next(r for r in body["data"]["roles"] if r["role"] == "dialogue")
         self.assertEqual(row["own"]["model"], "opencode-go/deepseek-v4.1")
         self.assertEqual(row["own"]["effort"], "high")
+        self.assertEqual(row["own_fallback"], ["openrouter/some/model"])
+        self.assertEqual(row["parent"], "")
+        self.assertTrue(row["needs_tools"])
+        memory = next(r for r in body["data"]["roles"] if r["role"] == "memory")
+        self.assertEqual(memory["parent"], "summary")
+        self.assertIn("mode", next(a for a in body["data"]["opencode"]["agents"] if a["id"] == "builder"))
 
         status, body = self.send(
             "agents", "matrix.role.set", {"role": "unknown", "model": "x/y"}
@@ -553,6 +560,16 @@ class ActionTests(unittest.TestCase):
         )
         self.assertTrue(body["ok"], body)
         self.assertNotIn("fallback", config.role_settings()["dialogue"])
+        status, body = self.send(
+            "agents",
+            "matrix.role.set",
+            {"role": "dialogue", "model": "", "max_tokens": 0},
+        )
+        self.assertTrue(body["ok"], body)
+        own = config.role_settings()["dialogue"]
+        self.assertNotIn("model", own)
+        self.assertNotIn("max_tokens", own)
+        self.assertEqual(own.get("effort"), "high")
         status, body = self.send("agents", "matrix.role.reset", {"role": "dialogue"})
         self.assertTrue(body["ok"], body)
         self.assertNotIn("dialogue", config.role_settings())

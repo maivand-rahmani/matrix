@@ -45,7 +45,7 @@ class MiniAppAssetTests(unittest.TestCase):
         found = {
             path.relative_to(_STATIC).as_posix()
             for path in _STATIC.rglob("*")
-            if path.is_file() and path.suffix in (".js", ".css")
+            if path.is_file() and path.suffix in (".js", ".css", ".woff2")
         }
         self.assertEqual(set(assets.ASSET_MANIFEST), found)
         self.assertEqual(len(found), len(assets.ASSET_MANIFEST))
@@ -56,6 +56,8 @@ class MiniAppAssetTests(unittest.TestCase):
                 "text/javascript; charset=utf-8"
                 if name.endswith(".js")
                 else "text/css; charset=utf-8"
+                if name.endswith(".css")
+                else "font/woff2"
             )
             self.assertEqual(content_type, expected, name)
             self.assertIn(_layer(name), _LAYERS, name)
@@ -129,7 +131,7 @@ class MiniAppAssetTests(unittest.TestCase):
             policy,
             "default-src 'none'; "
             "script-src 'self' https://telegram.org; "
-            "style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'self'; "
             "base-uri 'none'; form-action 'none'; "
             "frame-ancestors https://web.telegram.org https://*.telegram.org",
         )

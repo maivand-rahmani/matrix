@@ -126,17 +126,18 @@ export function createUiKit({ t, haptic }) {
       class: "thumb",
       style: "width:calc((100% - 6px) / " + options.length + ");transform:translateX(" + Math.max(0, options.findIndex((o) => o[0] === current)) * 100 + "%)",
     });
-    return h("div", { class: "seg", role: "tablist" }, thumb, options.map(([value, label], i) =>
-      h("button", {
-        type: "button",
-        role: "tab",
-        "aria-selected": value === current ? "true" : "false",
-        onclick: () => {
-          haptic("pick");
-          thumb.style.transform = "translateX(" + i * 100 + "%)";
-          setTimeout(() => onPick(value), 140);
-        },
-      }, label, counts && counts[value] ? h("em", null, counts[value]) : null)));
+    const buttons = options.map(([value, label], i) => h("button", {
+      type: "button",
+      role: "tab",
+      "aria-selected": value === current ? "true" : "false",
+      onclick: () => {
+        haptic("pick");
+        thumb.style.transform = "translateX(" + i * 100 + "%)";
+        buttons.forEach((button, index) => button.setAttribute("aria-selected", index === i ? "true" : "false"));
+        setTimeout(() => onPick(value), 140);
+      },
+    }, label, counts && counts[value] ? h("em", null, counts[value]) : null));
+    return h("div", { class: "seg", role: "tablist" }, thumb, buttons);
   };
 
   const selectControl = (id, value, choices, onchange) => {
