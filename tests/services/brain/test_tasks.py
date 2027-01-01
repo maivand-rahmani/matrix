@@ -1301,6 +1301,36 @@ class FailureLogPrivacyTests(unittest.TestCase):
         )
 
 
+class CompletedBackgroundStatusTests(unittest.TestCase):
+    def test_completed_background_task_status_shows_final_result_not_in_background(self):
+        db = SqliteDatabase(":memory:")
+        self.addCleanup(db.close)
+        store = JobStore(db)
+        jobs = JobService(Settings(), store)
+        runner = TaskRunner(
+            RecordingOpenCode(), Settings(), jobs=jobs, poll_seconds=0.01
+        )
+        with mock.patch(
+            "matrix_alice.services.brain.tasks.threading.Thread"
+        ) as thread:
+            number = runner.start("tg:1", "telegram", "проверь диск")
+            worker = thread.call_args.kwargs
+        worker["target"](*worker["args"], **worker["kwargs"])
+
+        job = store.get(number)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["result"], "Итог: готово")
+
+        # A fresh runner has no in-memory tasks and must read the job store,
+        # where the finished background job must show its final status.
+        restarted = TaskRunner(
+            RecordingOpenCode(), Settings(), jobs=jobs, poll_seconds=0.01
+        )
+        text = restarted.status("tg:1")
+        self.assertIn("проверь диск — готово", text)
+        self.assertNotIn("в фоне", text)
+
+
 class NotificationTests(unittest.TestCase):
     def make_runner(self):
         sent = []

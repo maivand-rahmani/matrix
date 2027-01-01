@@ -407,10 +407,10 @@ class JobService:
     def _label(job: dict, active: bool) -> str:
         command = _clip(job.get("command") or "задача", 60)
         status = str(job.get("status") or "")
-        if job.get("background"):
-            suffix = "в фоне"
-        elif active:
-            suffix = "выполняется"
+        if active:
+            # "в фоне" describes a still-running background job; a finished
+            # job must show its final status instead of staying "in background".
+            suffix = "в фоне" if job.get("background") else "выполняется"
         else:
             suffix = _STATUS_LABELS.get(status, status or "готово")
         details: list[str] = []

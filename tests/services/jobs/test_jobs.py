@@ -185,8 +185,24 @@ class JobServiceTests(unittest.TestCase):
         self.svc.finish("2", "cancelled")
         text = self.svc.format_status("u1")
         self.assertIn("Последние задачи:", text)
-        self.assertIn("готово", text)
-        self.assertIn("в фоне", text)
+        self.assertIn("проверь диск — готово", text)
+        self.assertIn("долгая задача — отменено", text)
+        self.assertNotIn("долгая задача — в фоне", text)
+
+    def test_finished_background_job_shows_final_status(self):
+        job = self.svc.start("u1", "долгая задача", background=True)
+        self.assertIn("долгая задача — в фоне", self.svc.format_status("u1"))
+
+        self.svc.finish(job, "done", result="итог")
+        text = self.svc.format_status("u1")
+        self.assertIn("долгая задача — готово", text)
+        self.assertNotIn("долгая задача — в фоне", text)
+
+        failed = self.svc.start("u1", "упавшая задача", background=True)
+        self.svc.finish(failed, "failed", error="boom")
+        text = self.svc.format_status("u1")
+        self.assertIn("упавшая задача — ошибка", text)
+        self.assertIn("ошибка: boom", text)
 
     def test_format_status_limits_lists_to_three(self):
         for index in range(5):
