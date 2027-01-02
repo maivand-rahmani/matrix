@@ -205,6 +205,9 @@ class Settings:
     telegram_media_dir: str = "/root/.cache/matrix-alice/telegram-media"
     telegram_export_dir: str = "/root/.cache/matrix-alice/exports"
     update_notice_path: str = "/root/.cache/matrix-alice/update-notice.json"
+    # Where the server's automatic updater takes new versions from.
+    update_repository: str = "https://github.com/maivand-rahmani/matrix.git"
+    update_ref: str = "main"
     telegram_export_ttl_seconds: int = 3600
     telegram_export_max_messages: int = 5000
     telegram_webapp_url: str = ""
@@ -570,6 +573,9 @@ def load_settings() -> Settings:
         ).strip(),
         # Written by the server's automatic updater, outside the program.
         update_notice_path=_beside_database("update-notice.json"),
+        update_repository=os.environ.get("MATRIX_REPO", "").strip()
+        or Settings.update_repository,
+        update_ref=os.environ.get("MATRIX_REF", "").strip() or Settings.update_ref,
         telegram_export_dir=os.environ.get(
             "TELEGRAM_EXPORT_DIR", _beside_database("exports")
         ).strip(),

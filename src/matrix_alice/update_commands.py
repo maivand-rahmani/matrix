@@ -330,11 +330,13 @@ def _root_without_password() -> bool:
 
 
 def _auto_server(args, action: str) -> int:
+    from .config import load_settings
     from .services.updates.auto import UpdateError
     from .services.updates.server import ServerTarget
 
     home = _auto_home()
-    target = ServerTarget(home)
+    settings = load_settings()
+    target = ServerTarget(home, repository=settings.update_repository, ref=settings.update_ref)
     command = [sys.executable, "-m", "matrix_alice", "update", "auto", "run", "--server"]
     if action == "on":
         try:

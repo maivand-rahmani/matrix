@@ -134,11 +134,11 @@ def run_once(target, home: Path, *, checks=commit_tests, clock=time.time) -> dic
         # The same trouble is found on every run; say it once.
         told = [result["status"], result.get("commit", "")]
         if result["status"] in NEWS and told != state.get("told"):
-            state["told"] = told
             try:
                 target.notify(result)
+                state["told"] = told
             except Exception:
-                pass  # news must never stop an update
+                pass  # news must never stop an update; the next run tries again
         elif result["status"] == "current" and previous.get("status") != "current":
             state.pop("told", None)
         store.save(state)

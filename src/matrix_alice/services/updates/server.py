@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ...integrations.system.git import git
 from .auto import Blocked, RolledBack, UpdateError, describe
-from .node import REPOSITORY, verify
+from .node import verify
 
 SCRIPT = "src/matrix_alice/templates/update_server.sh"
 #: The script's exit status when it put the previous version back.
@@ -27,16 +27,32 @@ def _reason(log: str, code: int) -> str:
     return errors[-1] if errors else f"the update script ended with exit code {code}"
 
 
+def _publish(path: Path, text: str) -> None:
+    """Write a file the server can read, as root when this user may not."""
+    try:
+        path.write_text(text, encoding="utf-8")
+        path.chmod(0o644)
+    except PermissionError:
+        subprocess.run(
+            ["sudo", "-n", "tee", str(path)], input=text, text=True,
+            stdout=subprocess.DEVNULL, timeout=30, check=True,
+        )
+        subprocess.run(["sudo", "-n", "chmod", "644", str(path)], timeout=30, check=True)
+
+
 class ServerTarget:
-    def __init__(self, home: Path):
+    def __init__(self, home: Path, *, repository: str, ref: str):
         self.home = Path(home)
         self.repo = self.home / "repo"
-        self.repository = os.environ.get("MATRIX_REPO") or REPOSITORY
-        self.ref = os.environ.get("MATRIX_REF") or "main"
-        self.folder = ""
+        self.repository = repository
+        self.ref = ref
+        self.data = ""  # where the running server reads the updater's news
 
     def _script(self, script: Path, action: str, commit: str = "") -> tuple[int, dict, str]:
-        env = {**os.environ, "MATRIX_JSON": "1", "MATRIX_NONINTERACTIVE": "1"}
+        env = {
+            **os.environ, "MATRIX_REPO": self.repository, "MATRIX_REF": self.ref,
+            "MATRIX_JSON": "1", "MATRIX_NONINTERACTIVE": "1",
+        }
         env.pop("MATRIX_COMMIT", None)
         env.pop("MATRIX_FORCE", None)
         if commit:
@@ -61,7 +77,7 @@ class ServerTarget:
         code, answer, log = self._script(self.repo / SCRIPT, "check")
         if code or "upstream" not in answer:
             raise UpdateError(_reason(log, code))
-        self.folder = answer.get("dir", "")
+        self.data = answer.get("data", "")
         return answer
 
     def versions(self) -> tuple[str, str]:
@@ -105,12 +121,9 @@ class ServerTarget:
 
     def notify(self, result: dict) -> None:
         """Leave the news where the server reads it and tells the owner."""
-        data = Path(self.folder) / "data" if self.folder else None
-        if data is None or not data.is_dir():
-            return
-        notice = data / "update-notice.json"
-        notice.write_text(json.dumps({
+        if not self.data:
+            raise UpdateError("the server's data folder is not known")
+        _publish(Path(self.data) / "update-notice.json", json.dumps({
             "result": result["status"], "commit": result.get("commit", ""),
             "text": f"Matrix server: {describe(result)}", "at": result.get("at", 0),
-        }), encoding="utf-8")
-        notice.chmod(0o644)
+        }))

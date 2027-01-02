@@ -24,6 +24,7 @@ REF="${MATRIX_REF:-main}"
 STAGED="${MATRIX_STAGED_DIR:-/srv/services/matrix-alice}"
 LEGACY="${MATRIX_LEGACY_DIR:-/opt/matrix-alice}"
 SVC="${MATRIX_SVC:-/srv/bin/svc}"
+ENV_FILE="${MATRIX_ENV_FILE:-/etc/matrix-alice.env}"
 STAMP=".matrix-commit"
 
 # Progress goes to stderr, so stdout can carry the JSON answer.
@@ -148,10 +149,39 @@ installed_commit() {
   esac
 }
 
+unquoted() {
+  local value="$1"
+  value="${value#[\"\']}"
+  printf '%s' "${value%[\"\']}"
+}
+
+# The folder beside the running server's database, where it reads update news.
+data_dir() {
+  local db=""
+  case "$KIND" in
+    docker | staged)
+      # Only /data is shared with the container.
+      db="$(unquoted "$(env_value "$DIR/.env" MATRIX_DB_PATH)")"
+      case "$db" in
+        /data/*) dirname "$DIR$db" ;;
+        *) printf '%s\n' "$DIR/data" ;;
+      esac
+      ;;
+    *)
+      db="$(unquoted "$(env_value "$ENV_FILE" MATRIX_DB_PATH)")"
+      if [ -z "$db" ] && runs_from_unit "$DIR"; then
+        db="$(systemctl show matrix-alice -p Environment --value 2>/dev/null |
+          tr ' ' '\n' | sed -n 's/^MATRIX_DB_PATH=//p' | tail -n 1)"
+      fi
+      dirname "${db:-/root/.cache/matrix-alice/matrix.sqlite3}"
+      ;;
+  esac
+}
+
 report() { # status current latest
   if [ "${MATRIX_JSON:-}" = 1 ]; then
-    printf '{"mode":"%s","dir":"%s","current":"%s","upstream":"%s","status":"%s"}\n' \
-      "$KIND" "$DIR" "$2" "$3" "$1" >&3
+    printf '{"mode":"%s","dir":"%s","data":"%s","current":"%s","upstream":"%s","status":"%s"}\n' \
+      "$KIND" "$DIR" "$(data_dir)" "$2" "$3" "$1" >&3
     return
   fi
   local current="${2:0:12}" latest="${3:0:12}"
@@ -179,7 +209,7 @@ health_base() {
   case "$host" in "" | 0.0.0.0) host=127.0.0.1 ;; esac
   if [ "$KIND" != staged ]; then
     port="$(env_value "$DIR/.env" PORT)"
-    [ -n "$port" ] || port="$(env_value /etc/matrix-alice.env PORT)"
+    [ -n "$port" ] || port="$(env_value "$ENV_FILE" PORT)"
   fi
   printf 'http://%s:%s' "$host" "${port:-8080}"
 }
@@ -293,7 +323,7 @@ update_checkout() {
 deploy_with() {
   $SUDO env -u PYTHONPATH -u MATRIX_JSON -u MATRIX_COMMIT -u MATRIX_FORCE \
     -u MATRIX_NONINTERACTIVE -u MATRIX_AUTO_HOME -u MATRIX_DIR -u MATRIX_REPO -u MATRIX_REF \
-    -u MATRIX_HEALTH_URL DEPLOY_LOCAL=1 SKIP_TESTS="${SKIP_TESTS:-0}" bash "$1" </dev/null
+    -u MATRIX_HEALTH_URL -u MATRIX_ENV_FILE DEPLOY_LOCAL=1 SKIP_TESTS="${SKIP_TESTS:-0}" bash "$1" </dev/null
 }
 
 svc_up() { $SUDO sudo -u deploy bash -c "cd '$DIR' && exec '$SVC' up matrix-alice"; }
