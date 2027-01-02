@@ -6,12 +6,12 @@ import unittest
 
 from matrix_alice.config import Settings
 from matrix_alice.core.dialogue import answers
-from matrix_alice.core.dialogue.decisions import ACK_OPTIONS
 from matrix_alice.core.dialogue.models import (
     IncomingYandexRequest,
     PendingConfirmation,
     SpokenReply,
 )
+from matrix_alice.core.dialogue.voice_markup import WORKING_SILENCE
 from matrix_alice.integrations.storage import (
     JobStore,
     MemoryStore,
@@ -27,6 +27,14 @@ from matrix_alice.services.memory import MemoryService
 from matrix_alice.services.metrics import MetricsService
 from matrix_alice.services.personal import PersonalService
 from matrix_alice.services.preferences import PreferenceService
+
+
+def working_ack(*, end_session=False):
+    return SpokenReply(
+        answers.LINE_LISTEN_TEXT,
+        end_session=end_session,
+        tts=WORKING_SILENCE,
+    )
 
 
 class FakeOpenCode:
@@ -136,6 +144,26 @@ class ConversationTests(unittest.TestCase):
         )
         self.message_id = 0
 
+    def test_always_on_voice_control_bypasses_agent_and_classifier(self):
+        class Mode:
+            def __init__(self):
+                self.actions = []
+
+            def disable(self, *, actor):
+                self.actions.append(("disable", actor))
+                return {"mode": "off"}
+
+        mode = Mode()
+        self.conversation.always_on = mode
+        reply = self.conversation.handle_yandex(
+            self.request(command="выключи постоянный режим")
+        )
+        self.assertIn("выключена", reply.text)
+        self.assertIn("пока не работает", reply.text)
+        self.assertEqual(mode.actions, [("disable", "yandex:u1")])
+        self.assertEqual(self.jev.calls, [])
+        self.assertEqual(self.agent.calls, [])
+
     def request(self, command="", utterance="", user_id="u1"):
         self.message_id += 1
         return IncomingYandexRequest(
@@ -161,7 +189,7 @@ class ConversationTests(unittest.TestCase):
         self.jev.decision = {"ack": "ack_chat"}
         reply = self.say(command="скажи ии агенту проверь сервер")
         self.assertEqual(self.agent.calls[-1]["command"], "проверь сервер")
-        self.assertIn(reply.text, ACK_OPTIONS["ack_chat"])
+        self.assertEqual(reply, working_ack())
 
     def test_duplicate_request_ignored(self):
         req = self.request(command="проверь сервер")
@@ -299,7 +327,7 @@ class ConversationTests(unittest.TestCase):
 
         self.jev.decision = {}
         reply = self.say(command="подтверждаю")
-        self.assertEqual(reply, SpokenReply(answers.CONFIRM_ACK, False))
+        self.assertEqual(reply, working_ack())
         self.assertIsNone(st.pending)
         call = self.agent.calls[-1]
         self.assertEqual(call["command"], "удали всё")
@@ -315,7 +343,7 @@ class ConversationTests(unittest.TestCase):
     def test_normal_start_and_ack_dialog_vs_push(self):
         self.jev.decision = {"ack": "ack_server", "route": "second_server"}
         reply = self.say(command="проверь второй сервер")
-        self.assertIn(reply.text, ACK_OPTIONS["ack_server"])
+        self.assertEqual(reply, working_ack())
         self.assertFalse(reply.end_session)
         st = self.registry.get("u1")
         self.assertTrue(st.busy)
@@ -328,7 +356,7 @@ class ConversationTests(unittest.TestCase):
         st.busy = False
         st.dialog_mode = False
         reply2 = self.say(command="ещё задача")
-        self.assertTrue(reply2.end_session)
+        self.assertEqual(reply2, working_ack(end_session=True))
 
     def test_force_new_only_when_existing_session(self):
         self.jev.decision = {"session_action": "new"}
@@ -353,7 +381,7 @@ class ConversationTests(unittest.TestCase):
             len(self.direct.speculations)
         )
         reply = self.say(command="Почему небо голубое?")
-        self.assertIn(reply.text, ACK_OPTIONS["ack_chat"])
+        self.assertEqual(reply, working_ack())
         self.assertFalse(reply.end_session)
         self.assertEqual(seen_speculation, [1])
         self.assertEqual(len(self.direct.calls), 1)
@@ -371,7 +399,7 @@ class ConversationTests(unittest.TestCase):
             "ack": "ack_server",
         }
         reply = self.say(command="Проверь контейнеры на втором сервере")
-        self.assertIn(reply.text, ACK_OPTIONS["ack_server"])
+        self.assertEqual(reply, working_ack())
         self.assertEqual(self.direct.speculations, [])
         self.assertEqual(len(self.direct.calls), 0)
         self.assertEqual(len(self.agent.calls), 1)
@@ -985,7 +1013,7 @@ class ConversationFeatureTests(unittest.TestCase):
         self.assertEqual(self.agent.calls, [])
 
         reply = self.say("подтверждаю")
-        self.assertEqual(reply, SpokenReply(answers.CONFIRM_ACK, False))
+        self.assertEqual(reply, working_ack())
         self.assertIsNone(st.pending)
         self.assertEqual(
             self.agent.calls[-1]["command"], "удали все файлы на сервере"
@@ -1014,7 +1042,7 @@ class ConversationFeatureTests(unittest.TestCase):
         self.assertTrue(call["decision"].get("_heuristic"))
         self.assertEqual(call["decision"]["route"], "second_server")
         self.assertEqual(call["decision"]["execution"], "agent")
-        self.assertIn(reply.text, ACK_OPTIONS["ack_server"])
+        self.assertEqual(reply, working_ack())
 
         st = self.registry.get("u1")
         st.busy = False
@@ -1024,7 +1052,7 @@ class ConversationFeatureTests(unittest.TestCase):
         self.assertTrue(
             self.direct.calls[-1]["decision"].get("_heuristic")
         )
-        self.assertIn(reply.text, ACK_OPTIONS["ack_chat"])
+        self.assertEqual(reply, working_ack())
 
     def test_empty_jev_decision_does_not_trigger_heuristics(self):
         self.jev.decision = {}
@@ -1037,7 +1065,8 @@ class ConversationFeatureTests(unittest.TestCase):
         st.last_full_answer = "старый полный ответ"
         st.oc_session = "sid-1"
         self.jev.decision = {}
-        self.say("проверь диск в фоне")
+        reply = self.say("проверь диск в фоне")
+        self.assertEqual(reply, working_ack())
         self.assertEqual(self.agent.calls[-1]["command"], "проверь диск")
         self.assertTrue(st.background_task)
         self.assertTrue(st.silent_progress)

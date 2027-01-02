@@ -23,6 +23,7 @@ MANAGEMENT = {
     "models": "which model serves which process",
     "providers": "model providers and their keys",
     "autonomy": "how much Matrix does on its own",
+    "alwayson": "voice availability preference and observed state",
     "limits": "daily limits of background work",
     "executor": "who does the long server steps",
     "nodes": "your other computers",

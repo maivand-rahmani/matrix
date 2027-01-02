@@ -12,6 +12,9 @@ TTS_LIMIT = 1024  # the protocol's limit for response.tts
 SENTENCE_PAUSE = " sil <[200]>"
 # A short click before «working on it», from Alice's own sound library.
 WORKING_SOUND = '<speaker audio="alice-sounds-things-switch-1.opus"> '
+# Candidate pause-only waiting marker: documented pause syntax, but whether
+# Yandex accepts speech made only of a pause is not verified on a device.
+WORKING_SILENCE = "sil <[100]>"
 
 _SOUND_RE = re.compile(r'<speaker audio="[\w.-]+">\s*')
 _SENTENCE_END_RE = re.compile(r"(?<=[.!?…])\s+")
@@ -44,10 +47,13 @@ def parse_pronunciations(text: str) -> list[tuple[str, str]]:
 def build_tts(text: str, pronunciations=()) -> str:
     """Return the speech for ``text``, or "" when Alice should just read it.
 
-    A leading sound tag is kept. Angle brackets anywhere else are removed, so
-    text from outside cannot add sounds or markup of its own.
+    A leading sound tag is kept. The exact internal silence marker is the only
+    other trusted markup. Angle brackets anywhere else are removed, so text
+    from outside cannot add sounds or markup of its own.
     """
     text = str(text or "")
+    if text == WORKING_SILENCE:
+        return WORKING_SILENCE
     sound = _SOUND_RE.match(text)
     prefix = sound.group(0) if sound else ""
     body = text[len(prefix):].replace("<", " ").replace(">", " ")

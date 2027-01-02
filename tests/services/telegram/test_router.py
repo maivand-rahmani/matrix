@@ -351,6 +351,21 @@ class RouterFixture(unittest.TestCase):
 
 
 class RouterAccessAndBasicsTests(RouterFixture):
+    def test_always_on_console_is_private_owner_only(self):
+        from matrix_alice.integrations.storage.config_store import ConfigStore
+        from matrix_alice.services.config.service import ConfigService
+        from matrix_alice.services.control.console import Console
+
+        db = SqliteDatabase(os.path.join(self.tmp.name, "control.sqlite3"))
+        self.addCleanup(db.close)
+        self.router.console = Console(config=ConfigService(ConfigStore(db)))
+        reply = self.cmd("/matrix alwayson on")
+        self.assertIn("настройка on;", reply.text)
+        self.assertIn("не запускается", reply.text)
+        reply = self.cmd("/matrix alwayson off", chat_type="group")
+        self.assertNotIn("настройка off;", reply.text)
+        self.assertIn("настройка on;", self.cmd("/matrix alwayson status").text)
+
     def test_basic_commands_and_menu_help(self):
         reply = self.cmd("/start")
         self.assertIn("Привет", reply.text)
