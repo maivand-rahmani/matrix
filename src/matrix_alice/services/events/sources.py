@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime
+from pathlib import Path
 
 from ...core.goals import GOAL_ACTIVE
 from ...integrations.github.client import describe_event, valid_repo
@@ -91,6 +92,31 @@ class GitHubSource:
             ):
                 count += 1
         return count
+
+
+class UpdateNoticeSource:
+    """News the server's automatic updater left in the data folder."""
+
+    RESULTS = ("updated", "rolled_back", "gave_up", "blocked")
+
+    def __init__(self, path, bus):
+        self.path = Path(path)
+        self.bus = bus
+
+    def poll(self) -> int:
+        try:
+            notice = json.loads(self.path.read_text(encoding="utf-8"))
+            result = notice["result"]
+            text = " ".join(str(notice["text"]).split())[:300]
+        except (OSError, ValueError, KeyError, TypeError):
+            return 0
+        if result not in self.RESULTS or not text:
+            return 0
+        # The key keeps one notice from being told twice.
+        return int(bool(self.bus.publish(
+            f"update.{result}", text, source="updater",
+            key=f"update:{result}:{notice.get('commit', '')}",
+        )))
 
 
 class DeadlineSource:

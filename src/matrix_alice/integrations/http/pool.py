@@ -233,6 +233,8 @@ class HttpConnectionPool:
                 if resp.status == 200:
                     while line := resp.readline():
                         on_line(line)
+                    # Python 3.10 only frees the connection for reuse after read().
+                    resp.read()
                 else:
                     data = resp.read()
             except Exception:

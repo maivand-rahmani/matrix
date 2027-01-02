@@ -27,6 +27,8 @@ matrix chat                         # a conversation; or: matrix chat what is on
 matrix start                        # run the server; matrix stop stops it
 matrix update                       # this computer
 matrix update main                  # the main server
+matrix update auto on               # keep this computer updated by itself
+matrix update main auto on          # keep the main server updated by itself
 ```
 
 A command given without an action shows something useful: `matrix node` and `matrix runtime` show the status, `matrix screen` shows today, `matrix config` lists the setting names, `matrix yandex` lists the speakers. `task`, `note`, `reminder`, `calendar`, `weather`, `speaker`, `watch`, `job`, `notify` and `settings` are short for `control FAMILY`. `matrix help COMMAND` is the same as `matrix COMMAND --help`, and `--local` and `--env-file` may go anywhere on the line.
@@ -45,6 +47,33 @@ A command given without an action shows something useful: `matrix node` and `mat
 `matrix update main` (or `remote`) does the same on the main server. From a node it connects over the SSH destination set with `node main`, asking for it once if it is missing, and sends its own update script, so a server with older code can be updated too. A server that is not a Git checkout needs root or `sudo`.
 
 `matrix update --check` and `matrix update main --check` only report. Add `--json` for scripts. `--force` redeploys when nothing changed, and `--skip-tests` skips the tests before a copied deployment. If the server keeps Matrix somewhere unusual, set `MATRIX_DIR` to that folder.
+
+## Automatic updates
+
+Turn them on once on each computer that should update itself:
+
+```bash
+matrix update auto on
+```
+
+```bash
+matrix update main auto on
+```
+
+The first is for this computer, the second for the main server (sent over SSH). Every 15 minutes the updater then looks for a new version on `main` and:
+
+1. waits until GitHub's tests for that commit have all passed;
+2. installs it: the node's checkout, or the server the way `matrix update` would (Docker Compose, systemd checkout, `/srv` or `/opt` copy);
+3. checks that it works: the code compiles, the program starts, the node stays up, the server answers its health check;
+4. goes back to the previous version if any of that fails, and does not try that commit again.
+
+It runs on a systemd timer, a launchd agent or cron, whichever the computer has. Anything merged into `main` with passing tests is therefore live on its own, on both machines.
+
+- `matrix update auto status` shows whether it is on and what the last check did; `auto run` does one check now; `auto off` stops it. Put `main` before `auto` for the server.
+- Telegram tells you when a Docker or `/srv` server was updated or rolled back, and when a node or server needs you (local changes, a version given up). Other server layouts only write it to the updater's log.
+- Local changes in a checkout are never overwritten: the update waits and says so.
+- A server that is copied rather than cloned (`/srv`, `/opt`) follows `main`, so a branch deployed there by hand is replaced at the next check. It needs root or passwordless `sudo`.
+- Automatic updates run on Linux and macOS. On Windows use `matrix update`.
 
 ## Run only a node
 

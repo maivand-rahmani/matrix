@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import fnmatch
+import json
 import posixpath
 import re
-import tomllib
 import unittest
 from pathlib import Path
 
@@ -137,10 +137,12 @@ class MiniAppAssetTests(unittest.TestCase):
         )
 
     def test_package_data_patterns_cover_every_static_file(self):
-        config = tomllib.loads(
-            (_PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        )
-        patterns = config["tool"]["setuptools"]["package-data"]["matrix_alice"]
+        # Python 3.10 has no tomllib; this one-line list of strings is also JSON.
+        config = (_PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        patterns = json.loads(re.search(
+            r"^\[tool\.setuptools\.package-data\]\nmatrix_alice = (\[.*\])$",
+            config, re.MULTILINE,
+        ).group(1))
         for path in _STATIC.rglob("*"):
             if not path.is_file():
                 continue
